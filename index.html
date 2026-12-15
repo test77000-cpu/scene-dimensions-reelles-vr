@@ -434,9 +434,10 @@ const lineMat = new LineMaterial({ color: 0xffd400, linewidth: 3, worldUnits: fa
 { const g = new LineSegmentsGeometry(); g.setPositions(OL); const l = new LineSegments2(g, lineMat); l.frustumCulled = false; edgeRoot.add(l); }
 // les bâtiments sont rendus invisibles (profondeur seule) : ils cachent les arêtes situées derrière eux, l'image de la caméra reste nette
 const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 });
-const calRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2 });
+const calRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2 }), calRT2 = new THREE.WebGLRenderTarget(2, 2, { samples: 2 });   // œil gauche, œil droit
 const calCam = new THREE.PerspectiveCamera(); calCam.matrixAutoUpdate = false; calCam.matrixWorldAutoUpdate = false;
 let calOn = false;
+const _calV = new THREE.Matrix4();
 const CAL = { rot: 0, dx: 0, dz: 0 };   // corrections de la séance (rotation en degrés, décalage en m dans le plan)
 parts.clear();
 // lumières et ciel
@@ -454,16 +455,16 @@ sky.renderOrder = -1; scene.add(sky);
 const eyeRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2, colorSpace: THREE.SRGBColorSpace });
 const eyeCams = [new THREE.PerspectiveCamera(85, 1, .05, 600), new THREE.PerspectiveCamera(85, 1, .05, 600)];
 const post = new THREE.ShaderMaterial({
-  uniforms: { tex: { value: eyeRT.texture }, cal: { value: calRT.texture }, calOn: { value: 0 }, cam: { value: null }, camOn: { value: 0 }, rot: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 }, mono: { value: 0 } },
+  uniforms: { tex: { value: eyeRT.texture }, cal: { value: calRT.texture }, cal2: { value: calRT2.texture }, calOn: { value: 0 }, cam: { value: null }, camOn: { value: 0 }, rot: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 }, mono: { value: 0 } },
   vertexShader: 'uniform float rot;varying vec2 vUv;void main(){vUv=uv;float c=cos(rot),s=sin(rot);gl_Position=vec4(c*position.x-s*position.y,s*position.x+c*position.y,0.,1.);}',
-  fragmentShader: `uniform sampler2D tex,cam,cal;uniform float shift,asp,fade,camOn,rot,mono,calOn;varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tex,cam,cal,cal2;uniform float shift,asp,fade,camOn,rot,mono,calOn;varying vec2 vUv;
 void main(){
   float eye=mono>.5?0.:(vUv.x<.5?0.:1.);
   vec2 e=mono>.5?vUv:vec2(fract(vUv.x*2.),vUv.y);
   vec2 s=e+vec2(eye<.5?-shift:shift,0.);
   if(s.x<0.||s.x>1.||s.y<0.||s.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);}
   else if(calOn>.5){ // calage : image de la caméra (centre de la vue) + bâtiments virtuels par-dessus
-    vec2 f=mono>.5?s:vec2(.25+s.x*.5,s.y);vec4 v=texture2D(cal,f);
+    vec2 f=mono>.5?s:vec2(.25+s.x*.5,s.y);vec4 v=eye<.5?texture2D(cal,f):texture2D(cal2,f); // traits vus de chaque œil
     vec3 c=pow(texture2D(cam,f).rgb,vec3(2.2));
     gl_FragColor=vec4(v.rgb+c*(1.-v.a),1.);}
   else{vec3 col=mix(texture2D(tex,mono>.5?s:vec2((s.x+eye)*.5,s.y)).rgb,vec3(.06),fade);
@@ -676,12 +677,12 @@ function updatePanel(head) {
 function uiTap() { if (!panel.visible) return false; if (uiHover) uiHover.userData.act(); for (const b of btns) drawBtn(b, b === uiHover); return true; }
 // rendu du calage : bâtiments en voile bleu + arêtes jaunes sur fond transparent, avec la projection de la caméra
 const _cc = new THREE.Color();
-function renderCal(camObj, W, H) {
-  if (calRT.width !== W || calRT.height !== H) calRT.setSize(W, H);
+function renderCal(camObj, W, H, rt = calRT) {
+  if (rt.width !== W || rt.height !== H) rt.setSize(W, H);
   world.updateMatrixWorld(true); edgeRoot.matrix.copy(world.matrixWorld); edgeRoot.matrixWorldNeedsUpdate = true;
   lineMat.resolution.set(W, H);
   renderer.getClearColor(_cc); const ca = renderer.getClearAlpha(), gv = gun.visible;
-  renderer.setRenderTarget(calRT); renderer.setClearColor(0x000000, 0); renderer.clear();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
   const inst = world.children.filter(o => o.isInstancedMesh);   // arbres et voitures : ne cachent pas les arêtes
   sky.visible = false; gun.visible = false; inst.forEach(o => o.visible = false); scene.overrideMaterial = ghostMat;
   renderer.render(scene, camObj);
@@ -837,8 +838,12 @@ function xrFrame(frame, dt) {
   if (calOn && view) {
     // la vue virtuelle prend exactement la projection et la position de la caméra du téléphone (non lissées)
     calCam.projectionMatrix.fromArray(view.projectionMatrix); calCam.projectionMatrixInverse.copy(calCam.projectionMatrix).invert();
-    calCam.matrixWorld.fromArray(view.transform.matrix); calCam.matrixWorldInverse.copy(calCam.matrixWorld).invert();
-    renderCal(calCam, xrRT.width, xrRT.height);
+    // relief : les arêtes sont calculées pour chaque œil, décalé de ±3,2 cm de part et d'autre de la caméra (la vidéo, elle, est la même pour les deux yeux)
+    _calV.fromArray(view.transform.matrix);
+    for (const [i, rt] of [[-1, calRT], [1, calRT2]]) {
+      calCam.matrixWorld.multiplyMatrices(_calV, _off.makeTranslation(i * EYE_SEP / 2, 0, 0)); calCam.matrixWorldInverse.copy(calCam.matrixWorld).invert();
+      renderCal(calCam, xrRT.width, xrRT.height, rt);
+    }
     const scale = xrRT.width / Math.max(innerWidth, innerHeight), dpx = S.ipd / .159 * scale;
     post.uniforms.shift.value = 2 * Math.max(-xrRT.width / 4, Math.min(xrRT.width / 4, (xrRT.width / 2 - dpx) / 2)) / xrRT.width;
     post.uniforms.mono.value = 0; post.uniforms.calOn.value = 1; post.uniforms.cam.value = camTex;
