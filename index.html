@@ -62,7 +62,7 @@ li{margin:4px 0}
       <li><b>Marcher</b> : marchez pour de vrai, ou touchez l'écran (ou le bouton du casque) pour avancer dans la direction du regard ; un nouveau toucher pour vous arrêter.</li>
       <li><b>Revenir devant la statue</b> : deux touchers rapides.</li>
       <li><b>L'arme</b> : approchez la main (ou un objet) à moins de 50 cm devant la caméra du téléphone : une arme apparaît devant vous ; elle disparaît 3 secondes après.</li>
-      <li>Le bâtiment ouest (à droite de la statue) se traverse par le porche de 5 m.</li>
+      <li>Le bâtiment est, au nord-est de la statue, se traverse par un porche de 5 m de large et 3 m de haut.</li>
       <li><b>Caler la scène sur la vraie caserne</b> : regardez vers vos pieds, un panneau apparaît ; visez « Calage par la caméra » du regard et touchez l'écran. L'image de la caméra s'affiche en grand, avec les arêtes des bâtiments virtuels en jaune par-dessus. Relevez la tête, comparez avec les vrais bâtiments, puis corrigez depuis le panneau : tourner de 0,5°, décaler la scène de 20 cm (↑ = vers l'avant de votre regard), échelle ± 1 % (gardée pour la prochaine fois). Restez immobile pendant le calage. « Terminer le calage » pour revenir à la scène.</li>
       <li>Bouton Retour d'Android pour quitter.</li>
     </ol>
@@ -73,6 +73,7 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
+  <p class="small" id="ver">Version 1.3 — 15 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -268,11 +269,9 @@ building('A', X(215), X(815), Z(100), Z(235), 12.5, tmat(facadeTex('#e8e0cc', '#
   blk(x0 - .3, x1 + .3, 14.6, 15, z0 - .3, z1 + .3, cornice); outlineRoof(hipRoof(x0, x1, z0, z1, 15, 4, slate)); outlineBox(x0, x1, 0, 15, z0, z1); solid(x0, x1, z0, z1, 19);
   obj(new THREE.PlaneGeometry(2.4, 3.4), lam(0x5b3b26), (x0 + x1) / 2, 1.7, z1 + .02);
   obj(new THREE.CircleGeometry(1, 24), lam(0xf4f1ea), (x0 + x1) / 2, 13.2, z1 + .03); obj(new THREE.CircleGeometry(.85, 24), lam(0x223040), (x0 + x1) / 2, 13.2, z1 + .04); }   // horloge
-// B — bâtiment ouest
-// B — bâtiment ouest, traversé par un porche de 5 m × 3 m (on passe d'un côté à l'autre, sans entrer dans le bâtiment)
-const PORCH = { z0: -2.5, z1: 2.5, h: 3 };
-{
-  const x0 = X(175), x1 = X(275), z0 = Z(400), z1 = Z(800), H = 7.5, f = tmat(facadeTex('#e3cc9c', '#6b7a5a'));
+// bâtiment traversé d'est en ouest par un porche de 5 m × 3 m centré en z = pc (on passe d'un côté à l'autre, sans entrer dans le bâtiment)
+function porchBuilding(name, x0, x1, z0, z1, H, f, roofM, rise, pc) {
+  const PORCH = { z0: pc - 2.5, z1: pc + 2.5, h: 3 };
   const P = [], N = [], U = [], bw = 3.6, fh = 3.3;
   // façades est et ouest : travées alignées d'un morceau à l'autre ; au droit du porche, le mur ne commence qu'à 3 m
   const fx = (x, nx, za, zb, ya, yb) => { const [a, b] = nx > 0 ? [zb, za] : [za, zb]; quad(P, N, U, [x, ya, a], [x, ya, b], [x, yb, b], [x, yb, a], [nx, 0, 0], [-a / bw * nx, ya / fh], [-b / bw * nx, ya / fh], [-b / bw * nx, yb / fh], [-a / bw * nx, yb / fh]); };
@@ -291,22 +290,24 @@ const PORCH = { z0: -2.5, z1: 2.5, h: 3 };
   // soubassement (interrompu au porche), corniche, toit
   blk(x0 - .12, x1 + .12, 0, .8, z0 - .12, PORCH.z0, stoneBase); blk(x0 - .12, x1 + .12, 0, .8, PORCH.z1, z1 + .12, stoneBase);
   blk(x0 - .25, x1 + .25, H - .35, H, z0 - .25, z1 + .25, cornice); add(flat(x0, x1, z0, z1, H - .01, 4), cornice);
-  outlineRoof(hipRoof(x0, x1, z0, z1, H, 4.5, tileBrown)); outlineBox(x0, x1, 0, H, z0, z1);
+  outlineRoof(hipRoof(x0, x1, z0, z1, H, rise, roofM)); outlineBox(x0, x1, 0, H, z0, z1);
   for (const x of [x0, x1]) { seg([x, 0, PORCH.z0], [x, PORCH.h, PORCH.z0]); seg([x, PORCH.h, PORCH.z0], [x, PORCH.h, PORCH.z1]); seg([x, PORCH.h, PORCH.z1], [x, 0, PORCH.z1]); }   // ouverture du porche
   // encadrement en pierre de taille de chaque côté : piédroits et linteau
   for (const x of [x0, x1]) {
     const d = x === x0 ? -1 : 1, xa = Math.min(x, x + d * .25), xb = Math.max(x, x + d * .25);
     blk(xa, xb, 0, PORCH.h + .5, PORCH.z0 - .5, PORCH.z0, lam(0xe9e1cc)); blk(xa, xb, 0, PORCH.h + .5, PORCH.z1, PORCH.z1 + .5, lam(0xe9e1cc));
     blk(xa, xb, PORCH.h, PORCH.h + .5, PORCH.z0 - .5, PORCH.z1 + .5, lam(0xe9e1cc));
-    blk(xa, xb, PORCH.h + .18, PORCH.h + .34, -.25, .25, lam(0xcfc3a8));   // clé de voûte
+    blk(xa, xb, PORCH.h + .18, PORCH.h + .34, pc - .25, pc + .25, lam(0xcfc3a8));   // clé de voûte
   }
-  obj(new THREE.SphereGeometry(.14, 10, 8), lam(0xfff2cc, { emissive: 0xffe2a0, emissiveIntensity: .8 }), (x0 + x1) / 2, PORCH.h - .25, 0);
+  obj(new THREE.SphereGeometry(.14, 10, 8), lam(0xfff2cc, { emissive: 0xffe2a0, emissiveIntensity: .8 }), (x0 + x1) / 2, PORCH.h - .25, pc);
   // deux blocs solides, le passage reste libre
-  solid(x0 - .15, x1 + .15, z0 - .15, PORCH.z0, H + 4.5); solid(x0 - .15, x1 + .15, PORCH.z1, z1 + .15, H + 4.5);
-  labels.push({ name: 'B', x: (x0 + x1) / 2, z: (z0 + z1) / 2, h: H + 4.5 });
+  solid(x0 - .15, x1 + .15, z0 - .15, PORCH.z0, H + rise); solid(x0 - .15, x1 + .15, PORCH.z1, z1 + .15, H + rise);
+  labels.push({ name, x: (x0 + x1) / 2, z: (z0 + z1) / 2, h: H + rise });
 }
-// C — bâtiment est (toit de tuiles orange)
-building('C', X(805), X(958), Z(292), Z(800), 8.5, tmat(facadeTex('#ead6ae', '#7b5a3c')), tileOrange, 6, { door: [[X(805) - .02, Z(560), -Math.PI / 2]] });
+// B — bâtiment ouest
+building('B', X(175), X(275), Z(400), Z(800), 7.5, tmat(facadeTex('#e3cc9c', '#6b7a5a')), tileBrown, 4.5, { door: [[X(275) + .02, 0, Math.PI / 2]] });
+// C — bâtiment est, au nord-est de la statue (toit de tuiles orange), traversé par le porche à la place de son ancienne porte
+porchBuilding('C', X(805), X(958), Z(292), Z(800), 8.5, tmat(facadeTex('#ead6ae', '#7b5a3c')), tileOrange, 6, Z(560));
 blk(X(812), X(950), 0, 3.5, Z(800), Z(812), cornice);   // petite extension au sud
 // D — bâtiment sud (lucarnes)
 building('D', X(330), X(775), Z(905), Z(1005), 10, tmat(facadeTex('#dcc5a0', '#8a4a35')), tileRed, 5, { dormers: [[Z(905) + 1.6, -1]], door: [[X(550), Z(905) - .02, Math.PI]] });

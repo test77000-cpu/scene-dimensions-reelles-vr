@@ -1,6 +1,6 @@
 # Caserne Augereau VR — scène aux dimensions réelles
 
-Scène de réalité virtuelle pour smartphone placé dans un casque : la caserne Augereau (6 rue Louis Beaunier) reconstituée à l'échelle d'après la vue satellite (place d'armes et monument, bâtiments A à F, jardins, parkings, mur d'enceinte, porche traversant dans le bâtiment ouest).
+Scène de réalité virtuelle pour smartphone placé dans un casque : la caserne Augereau (6 rue Louis Beaunier) reconstituée à l'échelle d'après la vue satellite (place d'armes et monument, bâtiments A à F, jardins, parkings, mur d'enceinte, porche traversant de 5 m × 3 m dans le bâtiment est, au nord-est de la statue).
 
 On marche réellement dans la vraie caserne : la position est suivie par la caméra du téléphone (WebXR « immersive-ar », ARCore), et la scène virtuelle se superpose à la scène réelle.
 
