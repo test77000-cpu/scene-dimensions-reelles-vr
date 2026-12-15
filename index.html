@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="fr" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caserne Augereau VR</title>
+<meta name="claude:search" content="Scène de réalité virtuelle pour smartphone dans un casque : la caserne Augereau (6 rue Louis Beaunier) reconstituée d'après la vue satellite, avec la place d'armes, ses six bâtiments, le monument, les jardins, les parkings et le mur d'enceinte. On démarre au centre de la place d'armes et on marche réellement (suivi par la caméra du téléphone) ou au toucher. Une petite vidéo de la caméra s'affiche en haut à droite.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f4f1ea;--panel:rgba(14,22,30,.86);--acc:#f2b33d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0e161e;color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#menu{position:fixed;inset:16px auto 16px 16px;width:min(440px,calc(100% - 32px));overflow:auto;background:var(--panel);border-radius:18px;padding:24px 24px 18px;backdrop-filter:blur(6px)}
+#menu[hidden],#hud[hidden],#joy[hidden]{display:none}
+h1{font:800 40px/1.05 Archivo,system-ui,sans-serif;margin:0 0 10px;letter-spacing:-.01em}
+h1 span{color:var(--acc)}
+.lead{margin:0 0 18px;color:#d6d2c8}
+button{font:600 16px/1.2 Archivo,system-ui,sans-serif;border:0;border-radius:12px;min-height:48px;padding:12px 18px;cursor:pointer;color:var(--ink);background:#2a3a48;width:100%}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.primary{background:var(--acc);color:#1b1408;font-size:18px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.msg{font-size:14px;color:#f7c873;margin:8px 0 12px;min-height:1em}
+.warn{margin:16px 0 8px;padding:12px 14px;border-radius:12px;background:#4a1f1a;color:#ffe3dc;font-size:14px}
+details{margin-top:10px;border-top:1px solid #2c3a46;padding-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+ol{padding-left:20px;margin:6px 0;font-size:14px;color:#d6d2c8}
+li{margin:4px 0}
+.set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;margin:10px 0;font-size:14px}
+.set input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+.set output{font-variant-numeric:tabular-nums;color:var(--acc)}
+.set.chk{display:flex;gap:10px}.set.chk input{width:22px;flex:none;grid-column:auto}
+.small{font-size:13px;color:#a9b3bb}
+#hud .bar{position:fixed;top:12px;right:12px;display:flex;gap:8px}
+#hud .bar button{width:auto;min-height:44px;background:var(--panel)}
+#help{position:fixed;left:12px;top:12px;margin:0;padding:8px 12px;background:var(--panel);border-radius:10px;font-size:14px;max-width:calc(100% - 140px)}
+#joy{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.3);pointer-events:none}
+#joy i{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(242,179,61,.85)}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:600 18px Archivo,sans-serif}
+@media(max-width:600px){#menu{inset:auto 10px 10px 10px;max-height:62vh;padding:18px}h1{font-size:32px}#help{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<p id="load">Chargement de la caserne…</p>
+<main id="menu">
+  <h1>Caserne <span>Augereau</span> VR</h1>
+  <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
+  <button id="go" class="primary" disabled>Entrer en VR</button>
+  <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
+  <button id="pv">Aperçu à l'écran</button>
+  <p class="warn"><b>Sécurité.</b> Dans le casque, vous ne voyez plus le monde réel. Marchez sur un terrain plat et dégagé, avec une personne qui vous accompagne. La petite vidéo en haut à droite montre ce que voit la caméra du téléphone.</p>
+  <details open><summary>Comment jouer</summary>
+    <ol>
+      <li>Android + Chrome à jour, avec « Google Play Services pour la RA ».</li>
+      <li>Retirez ou ouvrez le cache avant du casque : la caméra arrière doit voir le sol, c'est elle qui suit vos pas.</li>
+      <li>Touchez « Entrer en VR », mettez le téléphone à l'horizontale dans le casque, restez immobile 2 secondes : vous êtes devant la statue, face à elle.</li>
+      <li><b>Marcher</b> : marchez pour de vrai, ou touchez l'écran (ou le bouton du casque) pour avancer dans la direction du regard ; un nouveau toucher pour vous arrêter.</li>
+      <li><b>Revenir devant la statue</b> : deux touchers rapides.</li>
+      <li><b>L'arme</b> : approchez la main (ou un objet) à moins de 50 cm devant la caméra du téléphone : une arme apparaît devant vous ; elle disparaît 3 secondes après.</li>
+      <li>Le bâtiment ouest (à droite de la statue) se traverse par le porche de 5 m.</li>
+      <li><b>Caler la scène sur la vraie caserne</b> : regardez vers vos pieds, un panneau apparaît ; visez « Calage par la caméra » du regard et touchez l'écran. L'image de la caméra s'affiche en grand, avec les arêtes des bâtiments virtuels en jaune par-dessus. Relevez la tête, comparez avec les vrais bâtiments, puis corrigez depuis le panneau : tourner de 0,5°, décaler la scène de 20 cm (↑ = vers l'avant de votre regard), échelle ± 1 % (gardée pour la prochaine fois). Restez immobile pendant le calage. « Terminer le calage » pour revenir à la scène.</li>
+      <li>Bouton Retour d'Android pour quitter.</li>
+    </ol>
+  </details>
+  <details><summary>Réglages du casque</summary>
+    <div id="sets"></div>
+    <p class="small">Écart des lentilles : si vous voyez deux images, diminuez cette valeur ; si les images semblent trop rapprochées, augmentez-la.</p>
+    <button id="reset">Réglages par défaut</button>
+  </details>
+  <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
+</main>
+<div id="hud" hidden>
+  <p id="help"></p>
+  <div class="bar"><button id="back">Menu</button></div>
+  <div id="joy" hidden><i></i></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+{
+const $ = s => document.querySelector(s);
+const V3 = THREE.Vector3;
+const STATUE = { x: 2.02, z: 28.23 };                       // monument de la place d'armes
+const START = { x: STATUE.x, z: STATUE.z - 7, yaw: Math.PI }; // 7 m devant la statue, face à elle (regard vers le sud, +z)
+
+/* ---------- Réglages ---------- */
+const DEF = { ipd: 62, fov: 85, eye: 1.60, pip: true, speed: 1.4, scale: 1 };
+const SET_DEFS = [
+  ['ipd', 'Écart des lentilles', 45, 80, 1, ' mm'],
+  ['fov', 'Angle de vue vertical', 55, 115, 1, '°'],
+  ['eye', 'Hauteur de vos yeux', 1.2, 2.0, 0.01, ' m'],
+  ['speed', 'Vitesse de marche au toucher', .6, 4, .1, ' m/s'],
+];
+let S = { ...DEF };
+try { const o = JSON.parse(localStorage.getItem('augereau-vr-set') || '{}'); for (const k in DEF) if (k in o) S[k] = o[k]; } catch (e) {}
+const saveSet = () => { try { localStorage.setItem('augereau-vr-set', JSON.stringify(S)); } catch (e) {} };
+function drawSets() {
+  $('#sets').innerHTML = SET_DEFS.map(([k, l, a, b, st, u]) =>
+    `<label class="set"><span>${l}</span><output id="o-${k}">${S[k]}${u}</output><input id="s-${k}" type="range" min="${a}" max="${b}" step="${st}" value="${S[k]}"></label>`).join('') +
+    `<label class="set chk"><input id="s-pip" type="checkbox"${S.pip ? ' checked' : ''}> <span>Petite vidéo de la caméra en haut à droite</span></label>`;
+  $('#s-pip').addEventListener('change', e => { S.pip = e.target.checked; saveSet(); });
+  for (const [k, , , , , u] of SET_DEFS) $('#s-' + k).addEventListener('input', e => { S[k] = +e.target.value; $('#o-' + k).textContent = S[k] + u; saveSet(); });
+}
+drawSets();
+$('#reset').addEventListener('click', () => { S = { ...DEF }; saveSet(); drawSets(); });
+
+/* ---------- Rendu ---------- */
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight, false);
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const scene = new THREE.Scene();
+const HORIZON = new THREE.Color('#cfdce6');
+scene.fog = new THREE.Fog(HORIZON, 70, 420);
+const world = new THREE.Group(); scene.add(world);   // la caserne, en coordonnées « plan » (mètres)
+
+let seed = 11;
+const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const pick = a => a[Math.floor(rnd() * a.length)];
+
+// Le plan : 6,2 pixels de la vue satellite = 1 m ; origine au centre de la place d'armes (pixel 510, 575)
+const PX = 6.2, X = p => (p - 510) / PX, Z = p => (p - 575) / PX;
+
+/* ---------- Textures procédurales ---------- */
+function tex(w, h, draw, rep = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+  if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function speckle(g, w, h, n, a) { for (let i = 0; i < n; i++) { g.fillStyle = rnd() < .5 ? `rgba(0,0,0,${a * rnd()})` : `rgba(255,255,255,${a * rnd()})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 3); } }
+const mats = new Map();
+function lam(color, o = {}) { const k = color + JSON.stringify(o); if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({ color, ...o })); return mats.get(k); }
+const tmat = (map, o = {}) => new THREE.MeshLambertMaterial({ map, ...o });
+// une travée de façade : 3,6 m de large × 3,3 m de haut, grande fenêtre à petits carreaux et volets
+function facadeTex(wall, shutter, door = false) {
+  return tex(256, 256, g => {
+    g.fillStyle = wall; g.fillRect(0, 0, 256, 256); speckle(g, 256, 256, 3500, .07);
+    g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, 246, 256, 10);
+    const x = 92, w = 72, y = door ? 70 : 52, h = door ? 186 : 150;
+    if (shutter) { g.fillStyle = shutter; g.fillRect(x - 38, y, 34, h); g.fillRect(x + w + 4, y, 34, h); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5; for (let yy = y + 6; yy < y + h; yy += 7) { g.beginPath(); g.moveTo(x - 38, yy); g.lineTo(x - 4, yy); g.moveTo(x + w + 4, yy); g.lineTo(x + w + 38, yy); g.stroke(); } }
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - 7, y - 9, w + 14, h + 9);
+    const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, '#8ea9bb'); gr.addColorStop(.5, '#2e3e4b'); gr.addColorStop(1, '#7d97a8');
+    g.fillStyle = door ? '#5b3b26' : gr; g.fillRect(x, y, w, h);
+    g.strokeStyle = '#f4f1ea'; g.lineWidth = 4; g.strokeRect(x, y, w, h);
+    if (!door) { g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h); for (let k = 1; k < 4; k++) { g.moveTo(x, y + k * h / 4); g.lineTo(x + w, y + k * h / 4); } g.stroke(); g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x - 10, y + h, w + 20, 7); }
+  });
+}
+const roofTex = (base, lines) => tex(256, 256, g => {
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256); speckle(g, 256, 256, 6000, .1);
+  g.strokeStyle = lines; g.lineWidth = 2; for (let y = 0; y < 256; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+  for (let y = 0; y < 256; y += 16) for (let x = (y / 16 % 2) * 12; x < 256; x += 24) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); }
+});
+const asphaltT = tex(512, 512, g => { g.fillStyle = '#55585c'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 40000, .12); });
+const yardT = tex(512, 512, g => { g.fillStyle = '#8b8780'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 40000, .1); });
+const sandT = tex(512, 512, g => { g.fillStyle = '#b9a27c'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 50000, .13); });
+const grassT = tex(512, 512, g => { g.fillStyle = '#5f8a46'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 30000; i++) { const c = rnd(); g.fillStyle = c < .5 ? `rgba(40,70,25,${.4 * rnd()})` : `rgba(160,190,100,${.35 * rnd()})`; g.fillRect(rnd() * 512, rnd() * 512, 1, 2 + rnd() * 4); } });
+const walkT = tex(512, 512, g => { g.fillStyle = '#b7b1a6'; g.fillRect(0, 0, 512, 512); speckle(g, 512, 512, 25000, .08); g.strokeStyle = 'rgba(70,60,50,.3)'; g.lineWidth = 3; for (let i = 0; i <= 512; i += 128) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); } });
+
+/* ---------- Construction : géométries fusionnées par matériau ---------- */
+const parts = new Map();
+function add(g, mat) { if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(g); }
+const UB = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+function obj(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) { const g = geo.clone(); g.applyMatrix4(_m.compose(new V3(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), new V3(sx, sy, sz))); add(g, mat); }
+const blk = (x0, x1, y0, y1, z0, z1, mat) => obj(UB, mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0);
+const solids = [];
+const solid = (x0, x1, z0, z1, y1 = 99) => solids.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1), y1 });
+function quad(P, N, U, a, b, c, d, n, ua, ub, uc, ud) { for (const [p, u] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]) { P.push(...p); N.push(...n); U.push(...u); } }
+function mk(P, N, U) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g; }
+function sides(x0, x1, z0, z1, y0, y1, us, vs) {
+  const P = [], N = [], U = [], vh = (y1 - y0) / vs;
+  for (const [ax, az, bx, bz, nx, nz] of [[x0, z1, x1, z1, 0, 1], [x1, z1, x1, z0, 1, 0], [x1, z0, x0, z0, 0, -1], [x0, z0, x0, z1, -1, 0]]) {
+    const L = Math.hypot(bx - ax, bz - az) / us, o = (L % 1) / 2;   // travées centrées sur chaque façade
+    quad(P, N, U, [ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [nx, 0, nz], [-o, 0], [L - o, 0], [L - o, vh], [-o, vh]);
+  }
+  return mk(P, N, U);
+}
+function flat(x0, x1, z0, z1, y, ts) { const P = [], N = [], U = []; quad(P, N, U, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [x0 / ts, -z1 / ts], [x1 / ts, -z1 / ts], [x1 / ts, -z0 / ts], [x0 / ts, -z0 / ts]); return mk(P, N, U); }
+// contours des bâtiments pour le calage par la caméra (arêtes des murs et des toits, en mètres du plan)
+const OL = [];
+const seg = (a, b) => OL.push(...a, ...b);
+function outlineBox(x0, x1, y0, y1, z0, z1) {
+  const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+  for (let i = 0; i < 4; i++) { const [ax, az] = c[i], [bx, bz] = c[(i + 1) % 4]; seg([ax, y0, az], [bx, y0, bz]); seg([ax, y1, az], [bx, y1, bz]); seg([ax, y0, az], [ax, y1, az]); }
+}
+const outlineRoof = r => { seg(r.r1, r.r2); for (const [k, q] of [[r.a, r.r1], [r.d, r.r1], [r.b, r.r2], [r.c, r.r2]]) seg(k, q); };
+// toit à quatre pans (faîtage dans le sens de la longueur)
+function hipRoof(x0, x1, z0, z1, y, rise, mat, ov = .4) {
+  x0 -= ov; x1 += ov; z0 -= ov; z1 += ov;
+  const alongX = x1 - x0 >= z1 - z0, half = (alongX ? z1 - z0 : x1 - x0) / 2, top = y + rise;
+  const a = [x0, y, z0], b = [x1, y, z0], c = [x1, y, z1], d = [x0, y, z1];
+  let r1, r2, faces;
+  if (alongX) { const zm = (z0 + z1) / 2; r1 = [x0 + half, top, zm]; r2 = [x1 - half, top, zm]; faces = [[d, c, r2, r1], [b, a, r1, r2], [a, d, r1], [c, b, r2]]; }
+  else { const xm = (x0 + x1) / 2; r1 = [xm, top, z0 + half]; r2 = [xm, top, z1 - half]; faces = [[a, d, r2, r1], [c, b, r1, r2], [b, a, r1], [d, c, r2]]; }
+  const out = alongX ? { a, b, c, d, r1, r2 } : { a, d: b, b: c, c: d, r1, r2 };   // coins rattachés au bon bout du faîtage
+  const P = [], U = [], push = p => { P.push(...p); U.push((alongX ? p[0] : p[2]) / 3, (p[1] - y) / 1.5 + (alongX ? p[2] : p[0]) * .0); };
+  for (const f of faces) { const tri = f.length === 3 ? [f] : [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]; for (const t of tri) t.forEach(push); }
+  // UV le long de la pente pour que les tuiles suivent le toit
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals();
+  add(g, mat);
+  return out;
+}
+
+/* ---------- Sol ---------- */
+const W0 = X(150), W1 = X(1000), N0 = Z(100), S1 = Z(1295);   // mur d'enceinte (−58 … 79, −77 … 116 m)
+const gnd = (x0, x1, z0, z1, y, ts, t, f) => add(flat(x0, x1, z0, z1, y, ts), tmat(t, { polygonOffset: true, polygonOffsetFactor: f }));
+add(flat(-400, 400, -400, 400, 0, 3, 3), tmat(walkT));                                   // trottoirs / ville
+gnd(-400, 400, Z(40), Z(100) - 2.5, .01, 4, asphaltT, -1);                              // rue au nord
+gnd(W1 + 2.5, X(1065), -400, 400, .01, 4, asphaltT, -1);                                // rue à l'est
+gnd(-400, 400, S1 + 2.5, Z(1395), .01, 4, asphaltT, -1);                                // rue Louis Beaunier (sud)
+gnd(X(-30), X(35), -400, 400, .01, 4, asphaltT, -1);                                    // rue à l'ouest
+gnd(X(35), W0 - .3, Z(110), Z(890), .015, 4, asphaltT, -2);                             // stationnement le long du mur ouest
+gnd(W0, W1, N0, S1, .02, 4, yardT, -2);                                                  // cour de la caserne
+gnd(X(300), X(725), Z(330), Z(812), .03, 3, sandT, -3);                                  // place d'armes
+gnd(X(320), X(430), Z(728), Z(800), .04, 3, grassT, -4);                                // pelouses
+gnd(X(590), X(722), Z(718), Z(800), .04, 3, grassT, -4);
+gnd(X(330), X(900), Z(1030), Z(1280), .04, 3, grassT, -4);                              // jardin sud
+gnd(X(180), X(1000), Z(270), Z(300), .04, 3, grassT, -4);                               // bande de pelouse au pied du bâtiment nord
+// lignes blanches des places de parking
+const paint = lam(0xf0efe9, { polygonOffset: true, polygonOffsetFactor: -6 });
+for (let x = X(320); x < X(720); x += 2.6) add(flat(x - .06, x + .06, Z(830) + 1, Z(890) - 1, .05, 1), paint);
+// bordures
+outlineBox(X(300), X(725), 0, .12, Z(330), Z(812));
+const curb = lam(0xa9a59d);
+for (const [x0, x1, z0, z1] of [[X(300), X(725), Z(330) - .15, Z(330)], [X(300), X(725), Z(812), Z(812) + .15], [X(300) - .15, X(300), Z(330), Z(812)], [X(725), X(725) + .15, Z(330), Z(812)]]) blk(x0, x1, 0, .12, z0, z1, curb);
+
+/* ---------- Bâtiments ---------- */
+const stoneBase = lam(0x9d968a), cornice = lam(0xf0ebe0);
+function building(name, x0, x1, z0, z1, wallH, f, roofM, rise, opts = {}) {
+  add(sides(x0, x1, z0, z1, 0, wallH, 3.6, 3.3), f);
+  blk(x0 - .12, x1 + .12, 0, .8, z0 - .12, z1 + .12, stoneBase);                              // soubassement
+  blk(x0 - .25, x1 + .25, wallH - .35, wallH, z0 - .25, z1 + .25, cornice);                  // corniche
+  add(flat(x0, x1, z0, z1, wallH - .01, 4), cornice);
+  outlineRoof(hipRoof(x0, x1, z0, z1, wallH, rise, roofM)); outlineBox(x0, x1, 0, wallH, z0, z1);
+  solid(x0 - .15, x1 + .15, z0 - .15, z1 + .15, wallH + rise);
+  if (opts.dormers) for (const [zz, nz] of opts.dormers) for (let x = x0 + 3; x < x1 - 3; x += 3.6) {   // lucarnes
+    blk(x - .6, x + .6, wallH, wallH + 1.6, zz - .9, zz + .9, cornice); hipRoof(x - .6, x + .6, zz - .9, zz + .9, wallH + 1.6, .6, roofM, .1);
+    obj(new THREE.PlaneGeometry(.7, 1), lam(0x2e3e4b), x, wallH + .8, zz + nz * .91, 1, 1, 1, 0, nz > 0 ? 0 : Math.PI, 0);
+  }
+  if (opts.door) for (const [x, z, ry] of opts.door) {                                         // porche d'entrée
+    obj(new THREE.PlaneGeometry(1.8, 2.8), lam(0x5b3b26), x, 1.4, z, 1, 1, 1, 0, ry, 0);
+    obj(UB, cornice, x, 3.0, z + Math.cos(ry) * .2, 2.6, .25, .5, 0, ry, 0);
+  }
+  labels.push({ name, x: (x0 + x1) / 2, z: (z0 + z1) / 2, h: wallH + rise });
+}
+const labels = [];
+const slate = tmat(roofTex('#5f6670', 'rgba(30,35,40,.5)'), { side: THREE.DoubleSide });
+const tileBrown = tmat(roofTex('#8a4a35', 'rgba(50,20,10,.45)'), { side: THREE.DoubleSide });
+const tileOrange = tmat(roofTex('#c47442', 'rgba(90,40,15,.4)'), { side: THREE.DoubleSide });
+const tileRed = tmat(roofTex('#9b4a37', 'rgba(60,20,10,.45)'), { side: THREE.DoubleSide });
+const slateDark = tmat(roofTex('#4a4f57', 'rgba(20,20,25,.5)'), { side: THREE.DoubleSide });
+// A — bâtiment nord (grand bâtiment de troupe, toit d'ardoise, pavillon central)
+building('A', X(215), X(815), Z(100), Z(235), 12.5, tmat(facadeTex('#e8e0cc', '#8d9aa3')), slate, 5.5, { dormers: [[Z(235) - 1.6, 1], [Z(100) + 1.6, -1]] });
+{ const x0 = X(540), x1 = X(595), z0 = Z(92), z1 = Z(235) + 1.2;   // pavillon central, un peu plus haut et en saillie
+  add(sides(x0, x1, z0, z1, 0, 15, 3.6, 3.3), tmat(facadeTex('#efe8d6', null)));
+  blk(x0 - .3, x1 + .3, 14.6, 15, z0 - .3, z1 + .3, cornice); outlineRoof(hipRoof(x0, x1, z0, z1, 15, 4, slate)); outlineBox(x0, x1, 0, 15, z0, z1); solid(x0, x1, z0, z1, 19);
+  obj(new THREE.PlaneGeometry(2.4, 3.4), lam(0x5b3b26), (x0 + x1) / 2, 1.7, z1 + .02);
+  obj(new THREE.CircleGeometry(1, 24), lam(0xf4f1ea), (x0 + x1) / 2, 13.2, z1 + .03); obj(new THREE.CircleGeometry(.85, 24), lam(0x223040), (x0 + x1) / 2, 13.2, z1 + .04); }   // horloge
+// B — bâtiment ouest
+// B — bâtiment ouest, traversé par un porche de 5 m × 3 m (on passe d'un côté à l'autre, sans entrer dans le bâtiment)
+const PORCH = { z0: -2.5, z1: 2.5, h: 3 };
+{
+  const x0 = X(175), x1 = X(275), z0 = Z(400), z1 = Z(800), H = 7.5, f = tmat(facadeTex('#e3cc9c', '#6b7a5a'));
+  const P = [], N = [], U = [], bw = 3.6, fh = 3.3;
+  // façades est et ouest : travées alignées d'un morceau à l'autre ; au droit du porche, le mur ne commence qu'à 3 m
+  const fx = (x, nx, za, zb, ya, yb) => { const [a, b] = nx > 0 ? [zb, za] : [za, zb]; quad(P, N, U, [x, ya, a], [x, ya, b], [x, yb, b], [x, yb, a], [nx, 0, 0], [-a / bw * nx, ya / fh], [-b / bw * nx, ya / fh], [-b / bw * nx, yb / fh], [-a / bw * nx, yb / fh]); };
+  for (const [x, nx] of [[x0, -1], [x1, 1]]) { fx(x, nx, z0, PORCH.z0, 0, H); fx(x, nx, PORCH.z1, z1, 0, H); fx(x, nx, PORCH.z0, PORCH.z1, PORCH.h, H); }
+  const L = (x1 - x0) / bw;   // pignons nord et sud
+  quad(P, N, U, [x1, 0, z0], [x0, 0, z0], [x0, H, z0], [x1, H, z0], [0, 0, -1], [0, 0], [L, 0], [L, H / fh], [0, H / fh]);
+  quad(P, N, U, [x0, 0, z1], [x1, 0, z1], [x1, H, z1], [x0, H, z1], [0, 0, 1], [0, 0], [L, 0], [L, H / fh], [0, H / fh]);
+  add(mk(P, N, U), f);
+  // intérieur du porche : deux murs de pierre et un plafond, éclairé par une lanterne
+  const pierre = lam(0xd9cdb4, { side: THREE.DoubleSide }), Q = [], M = [], V = [];
+  quad(Q, M, V, [x1, 0, PORCH.z0], [x0, 0, PORCH.z0], [x0, PORCH.h, PORCH.z0], [x1, PORCH.h, PORCH.z0], [0, 0, 1], [0, 0], [1, 0], [1, 1], [0, 1]);
+  quad(Q, M, V, [x0, 0, PORCH.z1], [x1, 0, PORCH.z1], [x1, PORCH.h, PORCH.z1], [x0, PORCH.h, PORCH.z1], [0, 0, -1], [0, 0], [1, 0], [1, 1], [0, 1]);
+  quad(Q, M, V, [x0, PORCH.h, PORCH.z0], [x0, PORCH.h, PORCH.z1], [x1, PORCH.h, PORCH.z1], [x1, PORCH.h, PORCH.z0], [0, -1, 0], [0, 0], [1, 0], [1, 1], [0, 1]);
+  add(mk(Q, M, V), pierre);
+  add(flat(x0, x1, PORCH.z0, PORCH.z1, .05, 2, 2), tmat(walkT, { polygonOffset: true, polygonOffsetFactor: -5 }));   // dallage du passage
+  // soubassement (interrompu au porche), corniche, toit
+  blk(x0 - .12, x1 + .12, 0, .8, z0 - .12, PORCH.z0, stoneBase); blk(x0 - .12, x1 + .12, 0, .8, PORCH.z1, z1 + .12, stoneBase);
+  blk(x0 - .25, x1 + .25, H - .35, H, z0 - .25, z1 + .25, cornice); add(flat(x0, x1, z0, z1, H - .01, 4), cornice);
+  outlineRoof(hipRoof(x0, x1, z0, z1, H, 4.5, tileBrown)); outlineBox(x0, x1, 0, H, z0, z1);
+  for (const x of [x0, x1]) { seg([x, 0, PORCH.z0], [x, PORCH.h, PORCH.z0]); seg([x, PORCH.h, PORCH.z0], [x, PORCH.h, PORCH.z1]); seg([x, PORCH.h, PORCH.z1], [x, 0, PORCH.z1]); }   // ouverture du porche
+  // encadrement en pierre de taille de chaque côté : piédroits et linteau
+  for (const x of [x0, x1]) {
+    const d = x === x0 ? -1 : 1, xa = Math.min(x, x + d * .25), xb = Math.max(x, x + d * .25);
+    blk(xa, xb, 0, PORCH.h + .5, PORCH.z0 - .5, PORCH.z0, lam(0xe9e1cc)); blk(xa, xb, 0, PORCH.h + .5, PORCH.z1, PORCH.z1 + .5, lam(0xe9e1cc));
+    blk(xa, xb, PORCH.h, PORCH.h + .5, PORCH.z0 - .5, PORCH.z1 + .5, lam(0xe9e1cc));
+    blk(xa, xb, PORCH.h + .18, PORCH.h + .34, -.25, .25, lam(0xcfc3a8));   // clé de voûte
+  }
+  obj(new THREE.SphereGeometry(.14, 10, 8), lam(0xfff2cc, { emissive: 0xffe2a0, emissiveIntensity: .8 }), (x0 + x1) / 2, PORCH.h - .25, 0);
+  // deux blocs solides, le passage reste libre
+  solid(x0 - .15, x1 + .15, z0 - .15, PORCH.z0, H + 4.5); solid(x0 - .15, x1 + .15, PORCH.z1, z1 + .15, H + 4.5);
+  labels.push({ name: 'B', x: (x0 + x1) / 2, z: (z0 + z1) / 2, h: H + 4.5 });
+}
+// C — bâtiment est (toit de tuiles orange)
+building('C', X(805), X(958), Z(292), Z(800), 8.5, tmat(facadeTex('#ead6ae', '#7b5a3c')), tileOrange, 6, { door: [[X(805) - .02, Z(560), -Math.PI / 2]] });
+blk(X(812), X(950), 0, 3.5, Z(800), Z(812), cornice);   // petite extension au sud
+// D — bâtiment sud (lucarnes)
+building('D', X(330), X(775), Z(905), Z(1005), 10, tmat(facadeTex('#dcc5a0', '#8a4a35')), tileRed, 5, { dormers: [[Z(905) + 1.6, -1]], door: [[X(550), Z(905) - .02, Math.PI]] });
+// E — annexe
+building('E', X(905), X(1000) - .6, Z(1030), Z(1205), 7, tmat(facadeTex('#d8d1c3', null)), slateDark, 3.5);
+// F — hangar
+add(sides(X(690), X(820), Z(1200), Z(1275), 0, 4.2, 3.6, 4.2), tmat(tex(256, 256, g => { g.fillStyle = '#8b6d55'; g.fillRect(0, 0, 256, 256); speckle(g, 256, 256, 3000, .08); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 3; for (let x = 0; x < 256; x += 21) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke(); } })));
+outlineRoof(hipRoof(X(690), X(820), Z(1200), Z(1275), 4.2, 2, slateDark, .5)); outlineBox(X(690), X(820), 0, 4.2, Z(1200), Z(1275)); solid(X(690), X(820), Z(1200), Z(1275), 6.2);
+labels.push({ name: 'F', x: X(755), z: Z(1237), h: 6.2 });
+
+/* ---------- Mur d'enceinte et portails ---------- */
+const wallM = tmat(tex(256, 128, g => { g.fillStyle = '#cfc6b4'; g.fillRect(0, 0, 256, 128); speckle(g, 256, 128, 4000, .09); g.fillStyle = '#b3aa98'; g.fillRect(0, 0, 256, 14); }));
+const GATES = [{ side: 'S', a: X(880), b: X(940) }, { side: 'W', a: Z(1040), b: Z(1095) }];   // entrée rue Louis Beaunier ; accès ouest (repère du plan)
+function wallRun(ax, az, bx, bz) {
+  const x0 = Math.min(ax, bx) - .2, x1 = Math.max(ax, bx) + .2, z0 = Math.min(az, bz) - .2, z1 = Math.max(az, bz) + .2;
+  if (x1 - x0 < .5 || z1 - z0 < .3) return;
+  add(sides(x0, x1, z0, z1, 0, 2.6, 4, 2.6), wallM); outlineBox(x0, x1, 0, 2.6, z0, z1); blk(x0 - .06, x1 + .06, 2.6, 2.72, z0 - .06, z1 + .06, cornice); solid(x0, x1, z0, z1, 2.7);
+}
+function gate(x, z, alongX, w) {   // piliers de briques et grille bleue
+  for (const s of [-1, 1]) { const px = alongX ? x + s * w / 2 : x, pz = alongX ? z : z + s * w / 2; blk(px - .45, px + .45, 0, 3.4, pz - .45, pz + .45, lam(0xb5573c)); outlineBox(px - .45, px + .45, 0, 3.4, pz - .45, pz + .45); blk(px - .55, px + .55, 3.4, 3.6, pz - .55, pz + .55, cornice); }
+  const g = new THREE.PlaneGeometry(w - .9, 2.2), gm = tmat(tex(256, 128, c => { c.strokeStyle = '#1f4fa0'; c.lineWidth = 5; for (let i = 4; i < 256; i += 14) { c.beginPath(); c.moveTo(i, 8); c.lineTo(i, 128); c.stroke(); } c.lineWidth = 8; c.beginPath(); c.moveTo(0, 10); c.lineTo(256, 10); c.moveTo(0, 118); c.lineTo(256, 118); c.stroke(); }, false), { transparent: true, alphaTest: .4, side: THREE.DoubleSide });
+  obj(g, gm, x, 1.1, z, 1, 1, 1, 0, alongX ? 0 : Math.PI / 2, 0);   // grille ouverte (dessinée, on passe à côté)
+}
+// ouest (avec l'accès), sud (avec le portail), est, nord (de part et d'autre du bâtiment A)
+const gW = GATES[1], gS = GATES[0];
+wallRun(W0, N0, W0, gW.a); wallRun(W0, gW.b, W0, S1);
+wallRun(W0, S1, gS.a, S1); wallRun(gS.b, S1, W1, S1);
+wallRun(W1, S1, W1, N0);
+wallRun(W0, N0, X(215), N0); wallRun(X(815), N0, W1, N0);
+gate(W0, (gW.a + gW.b) / 2, false, gW.b - gW.a); gate((gS.a + gS.b) / 2, S1, true, gS.b - gS.a);
+// la grille ouverte ne bloque pas le passage : on ne crée pas de « solid » pour elle
+
+/* ---------- Monument, socles, mâts ---------- */
+const stoneM = lam(0xc9bfae), bronze = lam(0x4b5a4f);
+{ const x = (X(500) + X(545)) / 2, z = (Z(728) + Z(772)) / 2;
+  blk(x - 3.6, x + 3.6, 0, .25, z - 3.6, z + 3.6, lam(0xd8d1c3)); outlineBox(x - 3.6, x + 3.6, 0, .25, z - 3.6, z + 3.6); outlineBox(x - 1, x + 1, .7, 3.4, z - 1, z + 1); outlineBox(x - 1.3, x + 1.3, .25, .7, z - 1.3, z + 1.3);                       // dallage
+  blk(x - 1.3, x + 1.3, .25, .7, z - 1.3, z + 1.3, stoneM); blk(x - 1, x + 1, .7, 3.4, z - 1, z + 1, stoneM); blk(x - 1.2, x + 1.2, 3.4, 3.7, z - 1.2, z + 1.2, stoneM);
+  const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
+  obj(cap(.32, .9), bronze, x, 4.75, z); obj(new THREE.SphereGeometry(.24, 14, 10), bronze, x, 5.75, z);   // statue (soldat)
+  obj(cap(.12, .9), bronze, x - .42, 4.9, z, 1, 1, 1, 0, 0, .25); obj(cap(.12, .9), bronze, x + .45, 5.3, z - .1, 1, 1, 1, -.4, 0, -.6);
+  obj(cap(.14, .9), bronze, x - .16, 3.9, z, 1, 1, 1); obj(cap(.14, .9), bronze, x + .16, 3.9, z, 1, 1, 1);
+  obj(new THREE.CylinderGeometry(.03, .03, 2.4, 6), bronze, x + .75, 6.1, z - .3, 1, 1, 1, -.3, 0, -.5);    // drapeau tenu
+  obj(new THREE.PlaneGeometry(.9, .6), lam(0x1f4fa0, { side: THREE.DoubleSide }), x + 1.3, 6.9, z - .55, 1, 1, 1, 0, .3, 0);
+  obj(new THREE.PlaneGeometry(1.6, .5), lam(0x2c2f33), x, 2.2, z - 1.01, 1, 1, 1, 0, Math.PI, 0);
+  solid(x - 1.3, x + 1.3, z - 1.3, z + 1.3, 6);
+  labels.push({ name: 'monument', x, z, h: 6 }); }
+for (const [a, b] of [[360, 410], [467, 527], [597, 650]]) { const x0 = X(a), x1 = X(b), z0 = Z(1085), z1 = Z(1140); blk(x0, x1, 0, .35, z0, z1, lam(0xe1dccf)); blk((x0 + x1) / 2 - .8, (x0 + x1) / 2 + .8, .35, 1.9, (z0 + z1) / 2 - .5, (z0 + z1) / 2 + .5, stoneM); solid((x0 + x1) / 2 - .8, (x0 + x1) / 2 + .8, (z0 + z1) / 2 - .5, (z0 + z1) / 2 + .5, 2); }
+// mâts des couleurs devant le bâtiment nord
+for (const dx of [-6, 6]) { const x = (X(540) + X(595)) / 2 + dx, z = Z(300); obj(new THREE.CylinderGeometry(.06, .09, 10, 8), lam(0xe8e8e8), x, 5, z); solid(x - .15, x + .15, z - .15, z + .15, 10); }
+{ const x = (X(540) + X(595)) / 2 - 6, z = Z(300), c = ['#1f4fa0', '#f4f4f2', '#d0202c']; for (let i = 0; i < 3; i++) obj(new THREE.PlaneGeometry(.6, 1.2), lam(c[i], { side: THREE.DoubleSide }), x + .35 + i * .6, 9.3, z, 1, 1, 1, 0, 0, 0); }
+
+/* ---------- Voisinage : immeubles de l'autre côté des rues ---------- */
+const NB = [facadeTex('#d9cbb2', '#6b7a8a'), facadeTex('#cdb497', null), facadeTex('#e3dccd', '#8a5a3c'), facadeTex('#bfb3a3', null)].map(t => tmat(t));
+const NR = [tileRed, slateDark, tileBrown];
+function row(fixedA, fixedB, along, a0, a1) {
+  let a = a0;
+  while (a < a1) { const L = 10 + rnd() * 14, b = Math.min(a1, a + L), h = 7 + Math.floor(rnd() * 3) * 3.3;
+    const [x0, x1, z0, z1] = along === 'x' ? [a, b, fixedA, fixedB] : [fixedA, fixedB, a, b];
+    add(sides(x0, x1, z0, z1, 0, h, 3.6, 3.3), pick(NB)); hipRoof(x0, x1, z0, z1, h, 3, pick(NR), .3); solid(x0, x1, z0, z1, h + 3); a = b + 1 + rnd() * 2; }
+}
+row(Z(40) - 18, Z(40) - 3, 'x', -160, 170);                 // au nord
+row(Z(1395) + 3, Z(1395) + 18, 'x', -160, 170);            // au sud de la rue Louis Beaunier
+row(X(1065) + 3, X(1065) + 18, 'z', -110, 150);            // à l'est
+row(X(-30) - 18, X(-30) - 3, 'z', -110, 150);              // à l'ouest
+
+/* ---------- Arbres (platanes) ---------- */
+const trunkG = new THREE.CylinderGeometry(.18, .3, 1, 8), crownG = (() => { const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + .15 * Math.sin(x * 4.1) * Math.cos(y * 3.7) + .1 * Math.sin(z * 5.3 + y * 2.1); p.setXYZ(i, x * n, y * n * .8, z * n); } g.computeVertexNormals(); return g; })();
+const TREES = [];
+for (let x = X(350); x <= X(700); x += 7) TREES.push([x, Z(318)]);                           // alignement au nord de la place
+for (let x = X(360); x <= X(880); x += 9) TREES.push([x, Z(1045)], [x + 4, Z(1255)]);       // jardin sud
+for (const [x, z] of [[X(770), Z(1100)], [X(820), Z(1120)], [X(560), Z(1220)], [X(200), Z(870)], [X(165), Z(1000)], [X(790), Z(320)], [X(440), Z(1170)], [X(160), Z(1150)]]) TREES.push([x, z]);
+{
+  const trunk = new THREE.InstancedMesh(trunkG, lam(0x6b5a48), TREES.length), crown = new THREE.InstancedMesh(crownG, new THREE.MeshLambertMaterial(), TREES.length);
+  const M = new THREE.Matrix4(), c = new THREE.Color();
+  TREES.forEach(([x, z], i) => {
+    const s = .9 + rnd() * .35, h = 4.2 * s;
+    trunk.setMatrixAt(i, M.compose(new V3(x, h / 2, z), _q.identity(), new V3(s, h, s)));
+    crown.setMatrixAt(i, M.compose(new V3(x, h + 2.1 * s, z), _q.setFromEuler(_e.set(0, rnd() * 6, 0)), new V3(3 * s, 3 * s, 3 * s)));
+    crown.setColorAt(i, c.setHSL(.26 + rnd() * .06, .38, .3 + rnd() * .08));
+    solid(x - .35, x + .35, z - .35, z + .35, 8);
+  });
+  world.add(trunk, crown);
+}
+
+/* ---------- Voitures stationnées ---------- */
+const CARS = [];   // [x, z, orientation (0 = longueur selon z), couleur, utilitaire ?]
+const CC = ['#e8e8e6', '#2f2f33', '#8c939b', '#b8322a', '#3a6db5', '#d9d4c4', '#5f6b5a', '#1d2b3a', '#c9a227', '#7a2a35'];
+for (let x = X(320) + 1.3; x < X(715); x += 2.6) if (rnd() < .8) CARS.push([x, Z(860), 0, pick(CC)]);
+for (let z = Z(130); z < Z(870); z += 2.6) { if (rnd() < .7) CARS.push([X(70), z, Math.PI / 2, pick(CC)]); if (rnd() < .6) CARS.push([X(130), z, Math.PI / 2, pick(CC)]); }
+for (let z = Z(575) + 5; z < Z(720); z += 3) CARS.push([X(345), z, Math.PI / 2, '#f0f0ee', true]);
+for (let x = X(380); x < X(465); x += 2.6) CARS.push([x, Z(378), 0, pick(CC)]);
+for (let x = X(588); x < X(712); x += 2.6) CARS.push([x, Z(703), 0, pick(['#1d1f22', '#2f2f33', '#1d2b3a'])]);
+for (let z = Z(1065); z < Z(1135); z += 2.6) for (const x of [X(225), X(258)]) if (rnd() < .85) CARS.push([x, z, Math.PI / 2, pick(CC)]);
+for (let x = X(160); x < X(320); x += 2.6) if (rnd() < .6) CARS.push([x, Z(1215), 0, pick(CC)]);
+for (let x = X(-20); x < X(1000); x += 2.7) if (rnd() < .75) CARS.push([x, S1 + 5, 0, pick(CC)]);
+for (let z = Z(130); z < Z(1280); z += 5.2) if (rnd() < .7) CARS.push([W1 + 4, z, 0, pick(CC)]);
+for (let x = X(820); x < X(890); x += 2.6) CARS.push([x, Z(180), 0, pick(CC)]);
+{
+  const body = new THREE.BoxGeometry(1.75, .75, 4.2).translate(0, .6, 0), cab = new THREE.BoxGeometry(1.55, .55, 2.2).translate(0, 1.25, -.2);
+  const van = new THREE.BoxGeometry(1.95, 2.0, 5.2).translate(0, 1.2, 0);
+  const carG = mergeGeometries([body.toNonIndexed(), cab.toNonIndexed()]);
+  const glass = new THREE.BoxGeometry(1.57, .45, 2.0).translate(0, 1.25, -.2);
+  const cars = CARS.filter(c => !c[4]), vans = CARS.filter(c => c[4]);
+  const mk1 = (geo, list, mat) => { const im = new THREE.InstancedMesh(geo, mat, list.length), M = new THREE.Matrix4(), col = new THREE.Color(); list.forEach((c, i) => { im.setMatrixAt(i, M.compose(new V3(c[0], 0, c[1]), _q.setFromEuler(_e.set(0, c[2] + (rnd() - .5) * .06, 0)), new V3(1, 1, 1))); if (mat.vertexColors === false && !mat.userData.fixed) im.setColorAt(i, col.set(c[3])); }); world.add(im); return im; };
+  mk1(carG, cars, new THREE.MeshLambertMaterial());
+  const gm = new THREE.MeshLambertMaterial({ color: 0x1c252d }); gm.userData.fixed = true; mk1(glass, cars, gm);
+  mk1(van, vans, new THREE.MeshLambertMaterial());
+  for (const c of CARS) { const L = c[4] ? 2.7 : 2.2, Wd = 1; if (Math.abs(Math.sin(c[2])) > .5) solid(c[0] - L, c[0] + L, c[1] - Wd, c[1] + Wd, 1.6); else solid(c[0] - Wd, c[0] + Wd, c[1] - L, c[1] + L, 1.6); }
+}
+
+/* ---------- Plaques des bâtiments (lettres du plan) ---------- */
+function signTex(text, bg, fg, w = 256, h = 128, font = 'bold 84px Archivo, system-ui, sans-serif') { return tex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4); }, false); }
+const plaque = (t, x, y, z, ry) => obj(new THREE.PlaneGeometry(.9, .45), tmat(signTex(t, '#1f3f86', '#ffffff')), x, y, z, 1, 1, 1, 0, ry, 0);
+plaque('A', X(500), 3.2, Z(235) + .03, 0); plaque('B', X(275) + .03, 3.2, Z(560), Math.PI / 2); plaque('C', X(805) - .03, 3.2, Z(520), -Math.PI / 2);
+plaque('D', X(450), 3.2, Z(905) - .03, Math.PI); plaque('E', X(905) - .03, 3.2, Z(1110), -Math.PI / 2); plaque('F', X(755), 2.6, Z(1200) - .03, Math.PI);
+obj(new THREE.PlaneGeometry(3.2, .5), tmat(signTex('RUE LOUIS BEAUNIER', '#1f3f86', '#ffffff', 512, 80, 'bold 44px Georgia, serif')), (gS.a + gS.b) / 2 - 5, 2.1, S1 + .25, 1, 1, 1, 0, 0, 0);
+obj(new THREE.PlaneGeometry(2.6, .5), tmat(signTex('CASERNE AUGEREAU', '#f4f1ea', '#1f3f86', 512, 96, 'bold 50px Georgia, serif')), (X(540) + X(595)) / 2, 11.6, Z(235) + 1.23, 1, 1, 1, 0, 0, 0);
+
+/* ---------- Fusion ---------- */
+for (const [mat, list] of parts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; world.add(m); }
+
+/* ---------- Calage par la caméra : l'image réelle en grand, les arêtes des bâtiments virtuels par-dessus ---------- */
+const edgeScene = new THREE.Scene(), edgeRoot = new THREE.Group(); edgeRoot.matrixAutoUpdate = false; edgeScene.add(edgeRoot);
+const lineMat = new LineMaterial({ color: 0xffd400, linewidth: 3, worldUnits: false });
+{ const g = new LineSegmentsGeometry(); g.setPositions(OL); const l = new LineSegments2(g, lineMat); l.frustumCulled = false; edgeRoot.add(l); }
+// les bâtiments sont rendus invisibles (profondeur seule) : ils cachent les arêtes situées derrière eux, l'image de la caméra reste nette
+const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 });
+const calRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2 });
+const calCam = new THREE.PerspectiveCamera(); calCam.matrixAutoUpdate = false; calCam.matrixWorldAutoUpdate = false;
+let calOn = false;
+const CAL = { rot: 0, dx: 0, dz: 0 };   // corrections de la séance (rotation en degrés, décalage en m dans le plan)
+parts.clear();
+// lumières et ciel
+world.add(new THREE.HemisphereLight(0xe6f0ff, 0x857a6c, 1.6));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.position.set(-40, 70, 30); world.add(sun, sun.target);
+const sky = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color('#3f78c4') }, hor: { value: HORIZON.clone() } },
+  vertexShader: 'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: 'uniform vec3 top,hor;varying vec3 vP;void main(){float h=max(vP.y,0.);gl_FragColor=vec4(mix(hor,top,pow(h,.55)),1.);\n#include <colorspace_fragment>\n}',
+}));
+sky.renderOrder = -1; scene.add(sky);
+
+/* ---------- Pipeline stéréo + petite vidéo de la caméra (comme Quartier VR) ---------- */
+const eyeRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2, colorSpace: THREE.SRGBColorSpace });
+const eyeCams = [new THREE.PerspectiveCamera(85, 1, .05, 600), new THREE.PerspectiveCamera(85, 1, .05, 600)];
+const post = new THREE.ShaderMaterial({
+  uniforms: { tex: { value: eyeRT.texture }, cal: { value: calRT.texture }, calOn: { value: 0 }, cam: { value: null }, camOn: { value: 0 }, rot: { value: 0 }, shift: { value: 0 }, asp: { value: 1 }, fade: { value: 0 }, mono: { value: 0 } },
+  vertexShader: 'uniform float rot;varying vec2 vUv;void main(){vUv=uv;float c=cos(rot),s=sin(rot);gl_Position=vec4(c*position.x-s*position.y,s*position.x+c*position.y,0.,1.);}',
+  fragmentShader: `uniform sampler2D tex,cam,cal;uniform float shift,asp,fade,camOn,rot,mono,calOn;varying vec2 vUv;
+void main(){
+  float eye=mono>.5?0.:(vUv.x<.5?0.:1.);
+  vec2 e=mono>.5?vUv:vec2(fract(vUv.x*2.),vUv.y);
+  vec2 s=e+vec2(eye<.5?-shift:shift,0.);
+  if(s.x<0.||s.x>1.||s.y<0.||s.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);}
+  else if(calOn>.5){ // calage : image de la caméra (centre de la vue) + bâtiments virtuels par-dessus
+    vec2 f=mono>.5?s:vec2(.25+s.x*.5,s.y);vec4 v=texture2D(cal,f);
+    vec3 c=pow(texture2D(cam,f).rgb,vec3(2.2));
+    gl_FragColor=vec4(v.rgb+c*(1.-v.a),1.);}
+  else{vec3 col=mix(texture2D(tex,mono>.5?s:vec2((s.x+eye)*.5,s.y)).rgb,vec3(.06),fade);
+    if(camOn>.5){ // petite vidéo de la caméra, en haut à droite (16:9), avec un liseré
+      float w=.15,h=w*asp*9./16.,b=.004;vec2 o=vec2(.77,.9-h),r=(s-o)/vec2(w,h);
+      if(s.x>o.x-b&&s.x<o.x+w+b&&s.y>o.y-b*asp&&s.y<o.y+h+b*asp){
+        if(r.x>=0.&&r.x<=1.&&r.y>=0.&&r.y<=1.){vec2 q=r-.5;float c=cos(rot),sn=sin(rot);vec2 t=vec2(c*q.x-sn*q.y,sn*q.x+c*q.y)+.5;col=pow(texture2D(cam,t).rgb,vec3(2.2));}
+        else col=vec3(.85);
+      }
+    }
+    gl_FragColor=vec4(col,1.);}
+  #include <colorspace_fragment>
+}`,
+  depthTest: false, depthWrite: false,
+});
+const postScene = new THREE.Scene();
+const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); postQuad.frustumCulled = false; postScene.add(postQuad);
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const _off = new THREE.Matrix4(), _eyeM = new THREE.Matrix4(), EYE_SEP = .064;
+function renderStereo(headM, W, H2, fade, mono = false) {
+  if (eyeRT.width !== W || eyeRT.height !== H2) eyeRT.setSize(W, H2);
+  post.uniforms.mono.value = mono ? 1 : 0; post.uniforms.fade.value = fade;
+  if (mono) {
+    const c = eyeCams[0]; c.fov = cam.fov; c.aspect = W / H2; c.updateProjectionMatrix();
+    headM.decompose(c.position, c.quaternion, c.scale);
+    eyeRT.viewport.set(0, 0, W, H2); eyeRT.scissor.set(0, 0, W, H2); eyeRT.scissorTest = false;
+    renderer.setRenderTarget(eyeRT); renderer.render(scene, c); renderUI(c);
+    post.uniforms.shift.value = 0; post.uniforms.asp.value = W / H2; return;
+  }
+  const ew = Math.floor(W / 2);
+  eyeCams.forEach((c, i) => {
+    c.fov = S.fov; c.aspect = ew / H2; c.updateProjectionMatrix();
+    _eyeM.multiplyMatrices(headM, _off.makeTranslation((i ? 1 : -1) * EYE_SEP / 2, 0, 0));
+    _eyeM.decompose(c.position, c.quaternion, c.scale);
+    eyeRT.viewport.set(i * ew, 0, ew, H2); eyeRT.scissor.set(i * ew, 0, ew, H2); eyeRT.scissorTest = true;
+    renderer.setRenderTarget(eyeRT); renderer.render(scene, c); renderUI(c);
+  });
+  // centre de chaque image placé devant chaque lentille : 1 px CSS ≈ 0,159 mm sur Android
+  const scale = W / Math.max(innerWidth, innerHeight), dpx = S.ipd / .159 * scale;
+  const sh = Math.max(-W / 4, Math.min(W / 4, (W / 2 - dpx) / 2));
+  post.uniforms.shift.value = 2 * sh / W; post.uniforms.asp.value = ew / H2;
+}
+
+// image de la caméra (WebXR « camera-access ») copiée dans une petite texture, à chaque image
+let camGL = null;
+function camProg(gl) {
+  if (!camGL) {
+    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nout vec2 uv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float;uniform sampler2D t;in vec2 uv;out vec4 c;void main(){c=texture(t,uv);}'));
+    gl.linkProgram(pr);
+    camGL = { pr, vao: gl.createVertexArray(), loc: gl.getUniformLocation(pr, 't') };
+  }
+  return camGL;
+}
+function camDraw(gl, glTex, fb, w, h) {
+  const P = camProg(gl);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h);
+  for (const c of [gl.DEPTH_TEST, gl.BLEND, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(c);
+  gl.colorMask(true, true, true, true);
+  gl.useProgram(P.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, glTex); gl.uniform1i(P.loc, 0);
+  gl.bindVertexArray(P.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+}
+const pipRT = new THREE.WebGLRenderTarget(1280, 720, { depthBuffer: false });
+let pipInit = false, pipOn = false, pipLast = 0, camStatus = '', camBinding = null;
+const msgCanvas = document.createElement('canvas'); msgCanvas.width = 384; msgCanvas.height = 216;
+const msgTex = new THREE.CanvasTexture(msgCanvas);
+function setCamStatus(t) {   // quand l'image manque, le cadre affiche la raison
+  if (t === camStatus) return; camStatus = t;
+  const g = msgCanvas.getContext('2d'); g.fillStyle = '#20262e'; g.fillRect(0, 0, 384, 216);
+  g.fillStyle = '#ffcf5a'; g.font = 'bold 26px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('Caméra', 192, 50);
+  g.fillStyle = '#fff'; g.font = '21px system-ui,sans-serif';
+  let line = '', y = 92; for (const w of t.split(' ')) { if (g.measureText(line + w).width > 350) { g.fillText(line, 192, y); line = ''; y += 28; } line += w + ' '; }
+  g.fillText(line, 192, y); msgTex.needsUpdate = true;
+}
+function copyCamera(frame, pose) {
+  const view = pose.views[0];
+  if (!view || !view.camera) return setCamStatus('Chrome ne fournit pas l\'image de la caméra pour cette vue.');
+  const session = renderer.xr.getSession(), gl = renderer.getContext();
+  let t = null;
+  try { camBinding = (renderer.xr.getBinding && renderer.xr.getBinding()) || camBinding || new XRWebGLBinding(session, gl); t = camBinding.getCameraImage(view.camera); }
+  catch (e) { return setCamStatus('Erreur : ' + (e && e.message || e)); }
+  if (!t) return setCamStatus('Image de la caméra vide.');
+  if (!pipInit) { renderer.initRenderTarget(pipRT); pipInit = true; }
+  camDraw(gl, t, renderer.properties.get(pipRT).__webglFramebuffer, 1280, 720);
+  renderer.resetState(); pipOn = true; pipLast = performance.now(); camStatus = 'ok';
+}
+
+/* ---------- Déplacement, collisions ---------- */
+const headMap = new V3(), _inv = new THREE.Matrix4(), _ut = new V3();
+const insideSolid = p => solids.some(s => p.x > s.x0 + .05 && p.x < s.x1 - .05 && p.z > s.z0 + .05 && p.z < s.z1 - .05 && p.y < s.y1 + 1.8);
+function collide(x, z) {
+  const r = .25;
+  if (Math.abs(x) > 160 || Math.abs(z) > 160) return true;
+  for (const s of solids) if (s.y1 > .3 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) return true;
+  return false;
+}
+
+/* ---------- Arme : apparaît quand un objet (votre main) passe à moins de 50 cm devant la caméra ---------- */
+// carte de profondeur d'ARCore (WebXR « depth-sensing »), lue côté CPU, comme dans Quartier VR
+let depthOn = false, lastDepth = 0, gunSeen = -1e9, headSpeed = 0;
+const NEAR_ARM = .5, NEAR_LOW = .65;   // tout l'écran à moins de 50 cm ; le bas de l'image (là d'où arrivent les mains) à moins de 65 cm
+function trackDepth(frame, pose, now) {
+  if (now - lastDepth < 80) return; lastDepth = now;
+  const view = pose.views[0]; let di = null;
+  try { di = frame.getDepthInformation(view); } catch (e) { return; }
+  if (!di) return;
+  const at = (ux, uy) => {   // (ux, uy) : image remise droite (centre 0, bas +0,5) → coordonnées de la vue
+    const c = Math.cos(roll), s = Math.sin(roll), vx = .5 + c * ux - s * uy, vy = .5 + s * ux + c * uy;
+    if (vx < .01 || vx > .99 || vy < .01 || vy > .99) return -1;
+    try { return di.getDepthInMeters(vx, vy); } catch (e) { return -1; }
+  };
+  let near = 0, low = 0;
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) { const d = at(-.4 + i * .1, -.3 + j * .11); if (d > .05 && d < NEAR_ARM) near++; }
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 6; j++) { const d = at(-.32 + i * .08, .08 + j * .075); if (d > .05 && d < NEAR_LOW) low++; }
+  if (near >= 3 || low >= 2) gunSeen = now;
+}
+// pistolet (canon vers -z), tenu à bout de bras, en bas à droite du champ de vision
+const gun = new THREE.Group(); gun.visible = false; scene.add(gun);
+{
+  const steel = new THREE.MeshLambertMaterial({ color: 0x2c2f33 }), black = new THREE.MeshLambertMaterial({ color: 0x1b1c1e }), skin = new THREE.MeshLambertMaterial({ color: 0xe2b391 });
+  const b = (m, x, y, z, sx, sy, sz, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); o.rotation.x = rx; gun.add(o); return o; };
+  b(steel, 0, .024, -.075, .026, .032, .19);                      // culasse
+  for (let i = 0; i < 6; i++) b(black, 0, .026, -i * .007, .027, .024, .003);
+  b(black, 0, -.002, -.065, .024, .02, .15);                      // carcasse
+  b(black, 0, -.062, .012, .029, .115, .048, .28);                // poignée
+  b(steel, 0, -.12, .028, .031, .012, .05, .28);                  // talon du chargeur
+  const tg = new THREE.Mesh(new THREE.TorusGeometry(.021, .0035, 6, 14, Math.PI), black); tg.position.set(0, -.012, -.05); tg.rotation.set(0, Math.PI / 2, Math.PI); gun.add(tg);
+  b(steel, 0, -.022, -.045, .006, .022, .006, .25);               // détente
+  b(black, 0, .044, -.162, .004, .008, .006); b(black, 0, .044, .005, .018, .008, .006);   // organes de visée
+  // main qui tient l'arme (poing simplifié)
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(.045, 14, 10), skin); fist.scale.set(.9, 1.15, 1); fist.position.set(.004, -.06, .02); gun.add(fist);
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(.011, .04, 4, 8), skin); thumb.position.set(-.022, -.02, -.01); thumb.rotation.x = Math.PI / 2.4; gun.add(thumb);
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(.03, .034, .14, 12), new THREE.MeshLambertMaterial({ color: 0x1a2236 })); wrist.position.set(.008, -.1, .1); wrist.rotation.x = 1.15; gun.add(wrist);
+  // laser de visée
+  const laser = new THREE.Mesh(new THREE.CylinderGeometry(.0012, .0012, 1, 4, 1, true).translate(0, .5, 0).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: .45, blending: THREE.AdditiveBlending, depthWrite: false }));
+  laser.position.set(0, .022, -.175); laser.scale.z = 12; gun.add(laser);
+}
+const GUN_OFF = new THREE.Matrix4().compose(new V3(.11, -.19, -.5), new THREE.Quaternion().setFromEuler(new THREE.Euler(.06, .04, 0)), new V3(1, 1, 1));
+function updateGun(head, now, force) {
+  gun.visible = force || now - gunSeen < 3000;   // reste affichée 3 s après le dernier objet vu
+  if (!gun.visible) return;
+  gun.matrixAutoUpdate = false; gun.matrix.multiplyMatrices(head, GUN_OFF); gun.matrixWorldNeedsUpdate = true;
+}
+
+/* ---------- Panneau de calage (regarder vers le bas, viser un bouton, toucher l'écran) ---------- */
+const uiScene = new THREE.Scene(), panel = new THREE.Group(); panel.visible = false; uiScene.add(panel);
+const uiMat = o => new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthTest: false, depthWrite: false, ...o });
+const PW = .5;
+const stCanvas = document.createElement('canvas'); stCanvas.width = 1000; stCanvas.height = 150;
+const stTex = new THREE.CanvasTexture(stCanvas); stTex.colorSpace = THREE.SRGBColorSpace;
+const stMesh = new THREE.Mesh(new THREE.PlaneGeometry(PW, PW * .15), uiMat({ map: stTex })); stMesh.position.y = .17; stMesh.renderOrder = 10; panel.add(stMesh);
+function drawStatus() {
+  const g = stCanvas.getContext('2d'); g.clearRect(0, 0, 1000, 150); g.fillStyle = 'rgba(14,20,28,.92)'; g.beginPath(); g.roundRect(4, 4, 992, 142, 30); g.fill();
+  g.fillStyle = '#f2b33d'; g.font = 'bold 44px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(calOn ? 'Calage par la caméra' : 'Calage (désactivé)', 500, 60);
+  g.fillStyle = '#fff'; g.font = '34px system-ui,sans-serif';
+  g.fillText(`Rotation ${CAL.rot >= 0 ? '+' : ''}${CAL.rot.toFixed(1)}° · décalage ${Math.hypot(CAL.dx, CAL.dz).toFixed(1)} m · échelle ${(S.scale * 100).toFixed(0)} %`, 500, 115);
+  stTex.needsUpdate = true;
+}
+const btns = [];
+function mkBtn(label, x, y, w, act) {
+  const c = document.createElement('canvas'); c.width = Math.round(128 * w / .06); c.height = 128;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, .06), uiMat({ map: t })); m.position.set(x, y, 0); m.renderOrder = 11;
+  m.userData = { act, label, c, t, hover: null }; panel.add(m); btns.push(m); drawBtn(m, false); return m;
+}
+function drawBtn(m, hover) {
+  const u = m.userData, label = typeof u.label === 'function' ? u.label() : u.label;
+  if (u.hover === hover && u.drawn === label) return; u.hover = hover; u.drawn = label;
+  const g = u.c.getContext('2d'), W = u.c.width; g.clearRect(0, 0, W, 128);
+  g.fillStyle = hover ? '#e0a21a' : 'rgba(31,42,54,.95)'; g.beginPath(); g.roundRect(4, 4, W - 8, 120, 34); g.fill();
+  g.fillStyle = '#fff'; g.font = 'bold 54px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, W / 2, 68);
+  u.t.needsUpdate = true;
+}
+const BW = .24, BX = .125;
+mkBtn(() => calOn ? 'Terminer le calage' : 'Calage par la caméra', 0, .095, PW, () => { calOn = !calOn; drawStatus(); blip(calOn); });
+mkBtn('↺ Tourner 0,5°', -BX, .025, BW, () => nudge(.5, 0, 0, 1));
+mkBtn('↻ Tourner 0,5°', BX, .025, BW, () => nudge(-.5, 0, 0, 1));
+mkBtn('Scène ↑ 20 cm', -BX, -.045, BW, () => nudge(0, 0, -.2, 1));
+mkBtn('Scène ↓ 20 cm', BX, -.045, BW, () => nudge(0, 0, .2, 1));
+mkBtn('Scène ← 20 cm', -BX, -.115, BW, () => nudge(0, -.2, 0, 1));
+mkBtn('Scène → 20 cm', BX, -.115, BW, () => nudge(0, .2, 0, 1));
+mkBtn('Échelle − 1 %', -BX, -.185, BW, () => nudge(0, 0, 0, 1 / 1.01));
+mkBtn('Échelle + 1 %', BX, -.185, BW, () => nudge(0, 0, 0, 1.01));
+function renderUI(c) { if (!panel.visible) return; const ac = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(uiScene, c); renderer.autoClear = ac; }
+// corrections, toujours autour de vous : rotation (degrés), décalage (m) selon votre regard horizontal (↑ = vers l'avant, → = vers la droite), échelle horizontale
+const _nh = new V3(), _nv = new V3(), UPV = new V3(0, 1, 0);
+function nudge(deg, right, back, k) {
+  _nh.setFromMatrixPosition(mode === 'xr' ? headM : cam.matrixWorld);   // votre tête, dans l'espace de la scène
+  const yaw = panel.userData.yaw ?? 0, fx = Math.sin(yaw), fz = Math.cos(yaw);   // regard horizontal quand le panneau est apparu
+  if (deg) { const a = deg * Math.PI / 180; _nv.copy(world.position).sub(_nh).applyAxisAngle(UPV, a); world.position.x = _nh.x + _nv.x; world.position.z = _nh.z + _nv.z; world.rotation.y += a; CAL.rot += deg; }
+  if (right || back) { const mx = -right * fz - back * fx, mz = right * fx - back * fz; world.position.x += mx; world.position.z += mz; CAL.dx += mx; CAL.dz += mz; }
+  if (k !== 1) { world.position.x = _nh.x + (world.position.x - _nh.x) * k; world.position.z = _nh.z + (world.position.z - _nh.z) * k; world.scale.x *= k; world.scale.z *= k; S.scale = +world.scale.x.toFixed(4); saveSet(); }
+  world.updateMatrixWorld(true); drawStatus(); blip(true);
+}
+let uiHover = null;
+const _uf = new V3(), _uh = new V3(), uiRay = new THREE.Raycaster();
+function updatePanel(head) {
+  _uf.set(0, 0, -1).transformDirection(head); _uh.setFromMatrixPosition(head);
+  if (!panel.visible && _uf.y < -.55) {
+    const yaw = Math.atan2(_uf.x, _uf.z); panel.userData.yaw = yaw; panel.visible = true;
+    panel.position.copy(_uh).add(new V3(Math.sin(yaw) * .5, -.5, Math.cos(yaw) * .5)); panel.lookAt(_uh);
+  } else if (panel.visible && _uf.y > -.2) panel.visible = false;
+  uiHover = null;
+  if (panel.visible) { panel.updateMatrixWorld(true); uiRay.set(_uh, _uf); const h = uiRay.intersectObjects(btns, false)[0]; if (h) uiHover = h.object; }
+  for (const b of btns) drawBtn(b, b === uiHover);
+}
+function uiTap() { if (!panel.visible) return false; if (uiHover) uiHover.userData.act(); for (const b of btns) drawBtn(b, b === uiHover); return true; }
+// rendu du calage : bâtiments en voile bleu + arêtes jaunes sur fond transparent, avec la projection de la caméra
+const _cc = new THREE.Color();
+function renderCal(camObj, W, H) {
+  if (calRT.width !== W || calRT.height !== H) calRT.setSize(W, H);
+  world.updateMatrixWorld(true); edgeRoot.matrix.copy(world.matrixWorld); edgeRoot.matrixWorldNeedsUpdate = true;
+  lineMat.resolution.set(W, H);
+  renderer.getClearColor(_cc); const ca = renderer.getClearAlpha(), gv = gun.visible;
+  renderer.setRenderTarget(calRT); renderer.setClearColor(0x000000, 0); renderer.clear();
+  const inst = world.children.filter(o => o.isInstancedMesh);   // arbres et voitures : ne cachent pas les arêtes
+  sky.visible = false; gun.visible = false; inst.forEach(o => o.visible = false); scene.overrideMaterial = ghostMat;
+  renderer.render(scene, camObj);
+  scene.overrideMaterial = null; sky.visible = true; gun.visible = gv; inst.forEach(o => o.visible = true);
+  const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(edgeScene, camObj); renderer.autoClear = ac;
+  renderUI(camObj);
+  renderer.setClearColor(_cc, ca);
+}
+const blackTex = new THREE.DataTexture(new Uint8Array([24, 28, 34, 255]), 1, 1); blackTex.needsUpdate = true;
+
+/* ---------- Modes : menu, aperçu, VR ---------- */
+let mode = 'menu', fade = 0, last = 0;
+const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .05, 600);
+cam.rotation.order = 'YXZ';
+const ctl = { yaw: 0, pitch: 0, pos: new V3(START.x, S.eye, START.z), keys: {}, jx: 0, jy: 0 };
+function resetWorld() { world.position.set(0, 0, 0); world.rotation.set(0, 0, 0); world.scale.set(1, 1, 1); world.updateMatrixWorld(true); CAL.rot = CAL.dx = CAL.dz = 0; calOn = false; panel.visible = false; drawStatus(); }
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+function updatePreview(dt) {
+  const k = ctl.keys;
+  let f = (k.KeyW || k.KeyZ || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) - ctl.jy;
+  let r = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.KeyQ || k.ArrowLeft ? 1 : 0) + ctl.jx;
+  const len = Math.hypot(f, r); if (len > 1) { f /= len; r /= len; }
+  const sp = (k.ShiftLeft || k.ShiftRight ? 22.5 : 8) * dt, sy = Math.sin(ctl.yaw), cy = Math.cos(ctl.yaw);
+  const dx = (-sy * f + cy * r) * sp, dz = (-cy * f - sy * r) * sp;
+  if (!collide(ctl.pos.x + dx, ctl.pos.z)) ctl.pos.x += dx;
+  if (!collide(ctl.pos.x, ctl.pos.z + dz)) ctl.pos.z += dz;
+  ctl.pos.y = S.eye;
+  cam.position.copy(ctl.pos); cam.rotation.set(ctl.pitch, ctl.yaw, 0);
+}
+addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if (e.code === 'KeyC') { calOn = !calOn; drawStatus(); } if (e.code === 'KeyR') { ctl.pos.set(START.x, S.eye, START.z); ctl.yaw = START.yaw; ctl.pitch = 0; } } });
+addEventListener('keyup', e => { ctl.keys[e.code] = false; });
+const ptrs = new Map();
+canvas.addEventListener('pointerdown', e => {
+  if (mode !== 'preview') return;
+  canvas.setPointerCapture(e.pointerId);
+  const joy = e.pointerType === 'touch' && e.clientX < innerWidth * .4 && e.clientY > innerHeight * .45;
+  ptrs.set(e.pointerId, { joy, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+  if (joy) { const j = $('#joy'); j.hidden = false; j.style.left = (e.clientX - 65) + 'px'; j.style.top = (e.clientY - 65) + 'px'; j.style.bottom = 'auto'; }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (p.joy) { let dx = (e.clientX - p.x0) / 55, dy = (e.clientY - p.y0) / 55; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } ctl.jx = dx; ctl.jy = dy; $('#joy i').style.transform = `translate(${dx * 40}px,${dy * 40}px)`; }
+  else { ctl.yaw -= (e.clientX - p.x) * .005; ctl.pitch = Math.max(-1.4, Math.min(1.4, ctl.pitch - (e.clientY - p.y) * .005)); }
+  p.x = e.clientX; p.y = e.clientY;
+});
+const endPtr = e => { const p = ptrs.get(e.pointerId); if (p && !p.joy && e.type === 'pointerup' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) uiTap(); if (p && p.joy) { ctl.jx = ctl.jy = 0; $('#joy i').style.transform = ''; $('#joy').hidden = !matchMedia('(pointer:coarse)').matches; } ptrs.delete(e.pointerId); };
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+
+function showMenu() { mode = 'menu'; $('#menu').hidden = false; $('#hud').hidden = true; resetWorld(); }
+$('#back').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); showMenu(); });
+$('#pv').addEventListener('click', () => {
+  mode = 'preview'; resetWorld(); $('#menu').hidden = true; $('#hud').hidden = false;
+  if (matchMedia('(pointer:coarse)').matches && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  ctl.pos.set(START.x, S.eye, START.z); ctl.yaw = START.yaw; ctl.pitch = 0;
+  const touch = matchMedia('(pointer:coarse)').matches;
+  $('#joy').hidden = !touch; $('#joy').style.top = ''; $('#joy').style.left = ''; $('#joy').style.bottom = '';
+  $('#help').textContent = touch ? 'Pouce gauche : marcher · glisser à droite : regarder.' : 'ZQSD / WASD ou flèches : marcher · Maj : courir · glisser la souris : regarder · R : retour devant la statue · C : calage · regarder en bas : panneau de calage (clic sur un bouton).';
+});
+
+// --- VR (WebXR « immersive-ar » : suivi 6DoF par la caméra) ---
+let actx = null;
+function audio() { try { actx = actx || new AudioContext(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
+function blip(up) { if (!actx) return; const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(up ? 520 : 700, t); o.frequency.exponentialRampToValueAtTime(up ? 880 : 380, t + .12); g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .16); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .18); }
+let needCal = false, lastSel = 0, lost = false, walkOn = false, walkTog = false, camOnXR = false, roll = 0;
+const headM = new THREE.Matrix4(), _hp = new V3(), _rz = new THREE.Matrix4();
+const smoothP = new V3(), smoothQ = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rs = new V3(); let smoothOk = false, rotOk = false;
+function calibrate(m) {   // le point de départ passe sous vos pieds, votre regard se tourne vers la statue
+  const e = m.elements, hx = e[12], hy = e[13], hz = e[14], th = Math.atan2(e[8], e[10]) + START.yaw, c = Math.cos(th), s = Math.sin(th);
+  const k = S.scale || 1;
+  world.rotation.set(0, th, 0); world.scale.set(k, 1, k);
+  world.position.set(hx - k * (START.x * c + START.z * s), hy - S.eye, hz - k * (-START.x * s + START.z * c));
+  CAL.rot = CAL.dx = CAL.dz = 0; drawStatus();
+  world.updateMatrixWorld(true);
+}
+async function startXR() {
+  $('#xrmsg').textContent = '';
+  try {
+    audio();
+    let session;
+    try {
+      session = await navigator.xr.requestSession('immersive-ar', {
+        optionalFeatures: ['camera-access', 'depth-sensing'],
+        depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
+      });
+    } catch (e) {   // navigateur sans profondeur : on repart sans elle
+      try { session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['camera-access'] }); }
+      catch (e2) { session = await navigator.xr.requestSession('immersive-ar'); }
+    }
+    const feats = [...(session.enabledFeatures || [])];
+    camOnXR = feats.includes('camera-access');
+    depthOn = feats.includes('depth-sensing') && session.depthUsage !== 'gpu-optimized';
+    // three.js lit la profondeur côté GPU s'il voit « depth-sensing » : on la lui cache, on la lit nous-mêmes côté CPU
+    if (feats.includes('depth-sensing')) try { Object.defineProperty(session, 'enabledFeatures', { value: feats.filter(f => f !== 'depth-sensing') }); } catch (e) { depthOn = false; }
+    gunSeen = -1e9; pipOn = false; camStatus = ''; setCamStatus('En attente de l\'image…');
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(session);
+    mode = 'xr'; needCal = true; roll = 0; walkOn = false; smoothOk = rotOk = false; $('#menu').hidden = true;
+    session.addEventListener('select', () => {
+      const t = performance.now();
+      if (uiTap()) { lastSel = 0; return; }   // un bouton du panneau de calage
+      if (t - lastSel < 350) { needCal = true; if (walkTog) walkOn = !walkOn; walkTog = false; walkOn = false; }   // double toucher : retour au centre
+      else { walkOn = !walkOn; walkTog = true; blip(walkOn); }                                               // un toucher : avancer / s'arrêter
+      lastSel = t;
+    });
+    session.addEventListener('end', () => { showMenu(); });
+  } catch (err) { $('#xrmsg').textContent = 'Impossible de démarrer : ' + (err && err.message ? err.message : err); }
+}
+$('#go').addEventListener('click', startXR);
+function xrFrame(frame, dt) {
+  const xrRT = renderer.getRenderTarget();
+  if (!xrRT) return;
+  const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+  if (pose) {
+    headM.fromArray(pose.transform.matrix);
+    const e = headM.elements, ux = e[1], uy = e[5];   // téléphone tenu autrement qu'au lancement : on remet la scène droite
+    if (Math.hypot(ux, uy) > .75) { const raw = Math.atan2(-ux, uy), d = Math.atan2(Math.sin(raw - roll), Math.cos(raw - roll)); if (Math.abs(d) > Math.PI / 3) roll = Math.round(raw / (Math.PI / 2)) * (Math.PI / 2); }
+    headM.multiply(_rz.makeRotationZ(roll));
+    // position lissée (rebond de la marche), orientation légèrement filtrée au repos
+    _hp.setFromMatrixPosition(headM);
+    if (!smoothOk || needCal || _hp.distanceTo(smoothP) > .6) { smoothP.copy(_hp); smoothOk = true; }
+    else { const kxz = 1 - Math.exp(-dt / .18), ky = 1 - Math.exp(-dt / .9); smoothP.x += (_hp.x - smoothP.x) * kxz; smoothP.z += (_hp.z - smoothP.z) * kxz; smoothP.y += (_hp.y - smoothP.y) * ky; }
+    headM.decompose(_hp, _rq, _rs);
+    if (!rotOk || needCal) { smoothQ.copy(_rq); rotOk = true; }
+    else { const ang = smoothQ.angleTo(_rq), speed = ang / Math.max(dt, 1e-3), tc = .07 * Math.max(0, 1 - speed / 1.2); headSpeed += (speed - headSpeed) * Math.min(1, dt * 8); if (ang > .35) smoothQ.copy(_rq); else smoothQ.slerp(_rq, tc > 0 ? 1 - Math.exp(-dt / tc) : 1); }
+    headM.compose(smoothP, smoothQ, _rs.set(1, 1, 1));
+    if (needCal) { calibrate(headM); needCal = false; fade = 1; }
+    lost = !!pose.emulatedPosition;
+  } else lost = true;
+  // marche au toucher : la caserne glisse vers l'arrière dans la direction du regard ; arrêt contre un mur ou une voiture
+  if (walkOn && !lost) {
+    const e = headM.elements; let fx = -e[8], fz = -e[10]; const n = Math.hypot(fx, fz);
+    if (n > .3) {
+      fx /= n; fz /= n; const px = world.position.x, pz = world.position.z, was = collide(headMap.x, headMap.z);
+      world.position.x -= fx * S.speed * dt; world.position.z -= fz * S.speed * dt; world.updateMatrixWorld(true);
+      _ut.setFromMatrixPosition(headM).applyMatrix4(_inv.copy(world.matrixWorld).invert());
+      if (!was && collide(_ut.x, _ut.z)) { world.position.x = px; world.position.z = pz; world.updateMatrixWorld(true); walkOn = false; blip(false); }
+    }
+  }
+  _inv.copy(world.matrixWorld).invert();
+  headMap.setFromMatrixPosition(headM).applyMatrix4(_inv);
+  if (pose && camOnXR && (S.pip || calOn)) copyCamera(frame, pose);
+  else if ((S.pip || calOn) && !camOnXR) setCamStatus('Chrome n\'a pas donné l\'accès à la caméra (fonction « camera-access » refusée ou non prise en charge).');
+  const now = performance.now();
+  if (pose && depthOn) trackDepth(frame, pose, now);
+  if (gun.visible && headSpeed > .4) gunSeen = now;   // tête en mouvement : la profondeur se recalcule, on garde l'arme affichée
+  updateGun(headM, now, false);
+  const target = lost ? .85 : insideSolid(headMap) ? .75 : 0;
+  fade += (target - fade) * Math.min(1, dt * 4);
+  updatePanel(headM);
+  renderer.xr.enabled = false;
+  const camTex = pipOn && performance.now() - pipLast < 500 ? pipRT.texture : msgTex;
+  const view = pose && pose.views[0];
+  if (calOn && view) {
+    // la vue virtuelle prend exactement la projection et la position de la caméra du téléphone (non lissées)
+    calCam.projectionMatrix.fromArray(view.projectionMatrix); calCam.projectionMatrixInverse.copy(calCam.projectionMatrix).invert();
+    calCam.matrixWorld.fromArray(view.transform.matrix); calCam.matrixWorldInverse.copy(calCam.matrixWorld).invert();
+    renderCal(calCam, xrRT.width, xrRT.height);
+    const scale = xrRT.width / Math.max(innerWidth, innerHeight), dpx = S.ipd / .159 * scale;
+    post.uniforms.shift.value = 2 * Math.max(-xrRT.width / 4, Math.min(xrRT.width / 4, (xrRT.width / 2 - dpx) / 2)) / xrRT.width;
+    post.uniforms.mono.value = 0; post.uniforms.calOn.value = 1; post.uniforms.cam.value = camTex;
+    renderer.setRenderTarget(xrRT); renderer.render(postScene, postCam);
+    post.uniforms.calOn.value = 0;
+  } else {
+    const side = Math.abs(Math.sin(roll)) > .5, Wl = side ? xrRT.height : xrRT.width, Hl = side ? xrRT.width : xrRT.height;
+    renderStereo(headM, Wl, Hl, fade);
+    post.uniforms.rot.value = roll; post.uniforms.camOn.value = S.pip ? 1 : 0;
+    post.uniforms.cam.value = camTex;
+    renderer.setRenderTarget(xrRT); renderer.render(postScene, postCam);
+    post.uniforms.rot.value = 0; post.uniforms.camOn.value = 0;
+  }
+  renderer.xr.enabled = true;
+}
+
+const _sz = new THREE.Vector2();
+renderer.setAnimationLoop((t, frame) => {
+  const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t;
+  if (frame) return xrFrame(frame, dt);
+  if (mode === 'preview') updatePreview(dt);
+  else { const a = t / 1000; cam.position.set(Math.sin(a * .05) * 6, 1.7, 22); cam.rotation.set(.04, Math.sin(a * .07) * .45, 0); }   // vue d'ambiance derrière le menu
+  cam.updateMatrixWorld(); headMap.copy(cam.position);
+  updateGun(cam.matrixWorld, performance.now(), false);
+  if (mode === 'preview') updatePanel(cam.matrixWorld); else panel.visible = false;
+  const sz = renderer.getDrawingBufferSize(_sz);
+  if (calOn && mode === 'preview') {
+    renderCal(cam, sz.x, sz.y);
+    post.uniforms.mono.value = 1; post.uniforms.shift.value = 0; post.uniforms.calOn.value = 1; post.uniforms.cam.value = blackTex;
+    renderer.setRenderTarget(null); renderer.render(postScene, postCam); post.uniforms.calOn.value = 0;
+  } else {
+    renderStereo(cam.matrixWorld, sz.x, sz.y, mode === 'preview' && insideSolid(headMap) ? .75 : 0, true);
+    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  }
+});
+$('#load').remove();
+window.augereau = { ctl, solids, labels, cam, gun, nudge, cal: () => ({ calOn, CAL, scale: S.scale, panel: panel.visible, hover: uiHover && uiHover.userData.label }), showGun: () => { gunSeen = performance.now() + 1e9; } };
+
+// Détection du support WebXR
+(async () => {
+  const msg = $('#xrmsg');
+  if (!window.isSecureContext) { msg.textContent = 'La VR exige une adresse en https://.'; return; }
+  if (!navigator.xr) { msg.textContent = 'WebXR absent : ouvrez cette page dans Chrome sur un téléphone Android (iPhone non pris en charge).'; return; }
+  try {
+    const ok = await navigator.xr.isSessionSupported('immersive-ar');
+    $('#go').disabled = !ok;
+    msg.textContent = ok ? 'Suivi par caméra disponible.' : 'Suivi de position indisponible ici : il faut Chrome Android avec ARCore. Si la page est intégrée dans une autre, ouvrez-la directement.';
+  } catch (e) { msg.textContent = 'WebXR bloqué dans ce cadre : ouvrez la page directement dans Chrome Android.'; }
+})();
+}
+</script>
+</body>
+</html>

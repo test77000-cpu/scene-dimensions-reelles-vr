@@ -1,0 +1,19 @@
+# Caserne Augereau VR — scène aux dimensions réelles
+
+Scène de réalité virtuelle pour smartphone placé dans un casque : la caserne Augereau (6 rue Louis Beaunier) reconstituée à l'échelle d'après la vue satellite (place d'armes et monument, bâtiments A à F, jardins, parkings, mur d'enceinte, porche traversant dans le bâtiment ouest).
+
+On marche réellement dans la vraie caserne : la position est suivie par la caméra du téléphone (WebXR « immersive-ar », ARCore), et la scène virtuelle se superpose à la scène réelle.
+
+## Jouer
+
+Ouvrir `index.html` dans **Chrome sur Android** (avec « Google Play Services pour la RA »), en **https** et directement (pas dans une page intégrée), par exemple via GitHub Pages.
+
+- **Départ** : côté nord de la statue (dos au bâtiment A), dans son axe, à 7 m de son centre (≈ 5,7 m du pied du socle), le regard sur la statue.
+- **Marcher** : marcher pour de vrai, ou toucher l'écran pour avancer / s'arrêter.
+- **Recaler** : deux touchers rapides (revient au point de départ, regard vers la statue).
+- **Arme** : apparaît quand un objet passe à moins de 50 cm devant la caméra (carte de profondeur ARCore).
+- **Petite vidéo de la caméra** en haut à droite de chaque œil.
+- **Calage par la caméra** : regarder vers ses pieds → panneau → « Calage par la caméra » : l'image de la caméra s'affiche en grand avec les arêtes des bâtiments virtuels en jaune ; corriger la rotation (0,5°), le décalage (20 cm) et l'échelle (1 %, mémorisée).
+- **Aperçu à l'écran** : ZQSD / WASD, souris, Maj pour courir, R retour, C calage.
+
+Le plan a été relevé sur une vue satellite : dimensions à ± 10 %, à corriger sur place avec le calage.
