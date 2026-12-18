@@ -93,6 +93,7 @@ def ik(S, W, hint, a=.29, b=.26):
 def dist_seg(p, a, b):
     ab = b - a; t = max(0, min(1, (p - a).dot(ab) / ab.length_squared)); return (p - (a + ab * t)).length
 
+LAST_J = {}
 def human(name, P, off=(0, 0, 0)):
     """corps (sans la tête) ; P : paramètres. Renvoie l'objet et les positions des mains."""
     g, shw, hipw = P.get('g', 1), P.get('shw', 1), P.get('hipw', 1)
@@ -111,6 +112,10 @@ def human(name, P, off=(0, 0, 0)):
         ank = v((s * (.1 + st), .01, .1), (.048, .048))
         toe = v((s * (.105 + st), -.13, .045), (.05, .034))
         e(pel, hip, 'pelvis'); e(hip, kne, 'leg'); e(kne, ank, 'leg'); e(ank, toe, 'foot')
+    for s in (-1, 1):
+        k = 'L' if s > 0 else 'R'
+        LAST_J['hip' + k] = Vector((s * .09, 0, .9)); LAST_J['kne' + k] = Vector((s * (.1 + st * .6), -kf, .5)); LAST_J['ank' + k] = Vector((s * (.1 + st), .01, .1)); LAST_J['toe' + k] = Vector((s * (.105 + st), -.13, .045))
+    LAST_J['pel'], LAST_J['wai'], LAST_J['che'] = V[pel].copy(), V[wai].copy(), V[che].copy()
     hands = {}
     for s in (-1, 1):
         S = Vector((s * .19 * shw, 0, 1.41))
@@ -120,6 +125,7 @@ def human(name, P, off=(0, 0, 0)):
         sh = v(S, (.062, .062)); el = v(El, (.047, .047)); wr = v(Wr, (.036, .036)); ha = v(H, (.045, .028))
         e(che, sh, 'torso'); e(sh, el, 'arm'); e(el, wr, 'forearm'); e(wr, ha, 'hand')
         hands[s] = (H + Vector(off), Wr + Vector(off))
+        LAST_J['sh' + ('L' if s > 0 else 'R')], LAST_J['el' + ('L' if s > 0 else 'R')], LAST_J['wr' + ('L' if s > 0 else 'R')], LAST_J['ha' + ('L' if s > 0 else 'R')] = S, El, Wr, H
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(p) for p in V], [(a, b) for a, b, _ in E], [])
     ob = link(me, name)
@@ -219,6 +225,7 @@ ARM = {
     'mega':  lambda s: ((.07, -.22, 1.55), (1, 0, -.7), (-.4, -1, 0)) if s > 0 else ((-.23, -.03, .9), (-.2, .4, 0), None),
     'banner': lambda s: ((.05, -.27, 1.42), (1, 0, -.6), (-1, 0, 0)) if s > 0 else ((.03, -.26, 1.08), (-1, 0, -.6), (1, 0, 0)),
     'shield': lambda s: ((.15, -.34, 1.18), (1, 0, -.5), (-.3, -1, 0)) if s > 0 else ((-.25, -.1, .95), (-.3, 1, 0), None),
+    'apose': lambda s: ((s * .33, -.02, .93), (s * .2, .4, 0), None),
     'radio': lambda s: ((.1, -.13, 1.55), (1, 0, -1), (-.5, -.5, .4)) if s > 0 else ((-.23, -.03, .9), (-.2, .4, 0), None),
 }
 SLOGANS = 4
@@ -341,6 +348,64 @@ for i, pz in enumerate(POSES): groups.append(protester(i, pz, (i * 2.5, 0, 0)))
 for i, pz in enumerate(['shield', 'shield', 'radio']): groups.append(gendarme(i, pz, (i * 2.5, 8, 0)))
 groups.append(banner((0, 16, 0)))
 
+# ---------- manifestants animés : un squelette commun, plusieurs corps, cinq animations ----------
+def bones_of(J):
+    B = [('hips', J['pel'], J['wai'], None), ('spine', J['wai'], J['che'], 'hips'),
+         ('neck', Vector((0, 0, 1.43)), Vector((0, 0, 1.56)), 'spine'), ('head', Vector((0, 0, 1.56)), Vector((0, 0, 1.8)), 'neck')]
+    for k in 'LR':
+        B += [('upper_arm_' + k, J['sh' + k], J['el' + k], 'spine'), ('forearm_' + k, J['el' + k], J['wr' + k], 'upper_arm_' + k),
+              ('hand_' + k, J['wr' + k], J['ha' + k], 'forearm_' + k),
+              ('thigh_' + k, J['hip' + k], J['kne' + k], 'hips'), ('shin_' + k, J['kne' + k], J['ank' + k], 'thigh_' + k),
+              ('foot_' + k, J['ank' + k], J['toe' + k], 'shin_' + k)]
+    return B
+
+def rigid(ob, bone):
+    vg = ob.vertex_groups.new(name=bone); vg.add(range(len(ob.data.vertices)), 1.0, 'REPLACE')
+
+def skin_weights(ob, B, off):
+    o = Vector(off); groups = {n: ob.vertex_groups.new(name=n) for n, *_ in B}
+    for vt in ob.data.vertices:
+        p = vt.co - o
+        d = sorted(((dist_seg(p, h, t), n) for n, h, t, _ in B))[:2]
+        w = [1 / (x + 1e-4) ** 4 for x, _ in d]; sw = sum(w)
+        for (x, n), wi in zip(d, w): groups[n].add([vt.index], wi / sw, 'REPLACE')
+
+TOOL_D = Vector((0, -.5, -.87))
+def actor(idx, tool, off):
+    random.seed(300 + idx)
+    female = tool is None and random.random() < .4
+    C = palette(female); C['hands'] = C['skin']
+    P = {'arm': ARM['apose'], 'colors': C, 'g': random.uniform(.95, 1.12), 'shw': 1, 'hipw': 1, 'stance': .03, 'knee': 0,
+         'long': random.random() < .7, 'coat': random.random() < .25, 'scarf': tool is not None or random.random() < .3,
+         'vest': random.random() < .2, 'hair': True, 'long_hair': female, 'hat': random.choice([None, 'cap', 'beanie'] if tool is None else ['beanie', 'cap'])}
+    if P['coat']: C['sleeve'] = C['coat']; C['top'] = C['coat'] if not P['vest'] else C['top']
+    if tool: C['scarf'] = lin('#1d1d1d'); C['top'] = C['sleeve'] = lin(random.choice(['#1d1d1d', '#2a2a2e', '#3a3a3e']))   # tenue sombre, foulard
+    name = ('W%d' if tool else 'K%d') % idx
+    body, hands = human(name + '_b', P, off)
+    J = {k: v.copy() for k, v in LAST_J.items()}; B = bones_of(J)
+    skin_weights(body, B, off)
+    parts = [body]
+    for hp in head(name, P, off): rigid(hp, 'head'); parts.append(hp)
+    o = Vector(off)
+    if P.get('scarf') and tool:   # foulard remonté sur le visage
+        f = sphere(name + 'fz', o + Vector((0, -.03, 1.6)), (.085, .085, .06), C['scarf'], 10, 6); rigid(f, 'head'); parts.append(f)
+    if tool:
+        H = J['haR'] + o
+        if tool == 'bar':
+            t = cyl(name + 'tb', H - TOOL_D * .15, H + TOOL_D * .85, .017, .017, lin('#6d7075'), 8); rigid(t, 'hand_R'); parts.append(t)
+        else:
+            t = cyl(name + 'th', H - TOOL_D * .12, H + TOOL_D * .78, .02, .02, lin('#9b7a52'), 8); rigid(t, 'hand_R'); parts.append(t)
+            tip, pp = H + TOOL_D * .76, Vector((0, .87, -.5))
+            t2 = cyl(name + 'tp', tip - pp * .3, tip + pp * .26, .006, .028, lin('#4a4d52'), 8); rigid(t2, 'hand_R'); parts.append(t2)
+    ob = join(parts, name + '_body')
+    return [ob], B
+
+ACTORS = []
+for i in range(6): ACTORS.append(actor(i, None, (i * 2.5, 24, 0)))
+for i, tl in enumerate(['bar', 'bar', 'pick', 'pick']): ACTORS.append(actor(i, tl, ((6 + i) * 2.5, 24, 0)))
+RIG_BONES = ACTORS[0][1]
+for g, _ in ACTORS: groups.append(g)
+
 # ---------- occlusion ambiante (Cycles) dans les couleurs de sommets ----------
 gm = bpy.data.meshes.new('ground'); gm.from_pydata([(-50, -50, 0), (80, -50, 0), (80, 80, 0), (-50, 80, 0)], [], [(0, 1, 2, 3)])
 ground = link(gm, 'ground')
@@ -370,6 +435,8 @@ print('triangles', tris)
 
 # ---------- rendu de présentation (facultatif) ----------
 if RENDER:
+    for g, _ in ACTORS:
+        for ob in g: ob.hide_render = True
     lay = bpy.data.objects.new('ground_r', ground.data)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam)
     import os
@@ -395,9 +462,74 @@ offs = {}
 for i in range(len(POSES)): offs['P%d' % i] = Vector((i * 2.5, 0, 0))
 for i in range(3): offs['G%d' % i] = Vector((i * 2.5, 8, 0))
 offs['BANNER'] = Vector((0, 16, 0))
+for i in range(6): offs['K%d' % i] = Vector((i * 2.5, 24, 0))
+for i in range(4): offs['W%d' % i] = Vector(((6 + i) * 2.5, 24, 0))
 for g in groups:
     for ob in g:
         ob.data.transform(Matrix.Translation(-offs[ob.name.split('_')[0]])); ob.select_set(True)
+
+# ---------- squelette et animations (exportées en pistes NLA) ----------
+arm = bpy.data.armatures.new('RIG'); rig = bpy.data.objects.new('RIG', arm); sc.collection.objects.link(rig)
+for o in bpy.context.selected_objects: o.select_set(False)
+bpy.context.view_layer.objects.active = rig; rig.select_set(True)
+bpy.ops.object.mode_set(mode='EDIT')
+eb = {}
+for n, h, t, par in RIG_BONES:
+    b = arm.edit_bones.new(n); b.head = h; b.tail = t; b.roll = 0
+    if par: b.parent = eb[par]
+    eb[n] = b
+bpy.ops.object.mode_set(mode='OBJECT')
+from mathutils import Euler, Quaternion
+R = math.radians
+STAND = {'upper_arm_L': (0, 12, 0), 'upper_arm_R': (0, -12, 0), 'forearm_L': (-10, 0, 0), 'forearm_R': (-10, 0, 0)}
+CLIPS = {
+  'cheer': (1.0, [(0, {'upper_arm_L': (0, -150, 0), 'upper_arm_R': (0, 150, 0), 'forearm_L': (0, 20, 0), 'forearm_R': (0, -20, 0), 'head': (-12, 0, 0)}),
+                  (.5, {'upper_arm_L': (0, -118, 0), 'upper_arm_R': (0, 118, 0), 'forearm_L': (0, 50, 0), 'forearm_R': (0, -50, 0), 'head': (-5, 0, 0), 'spine': (5, 0, 0)})]),
+  'fist': (.9, [(0, {'upper_arm_R': (-165, 8, 0), 'forearm_R': (-5, 0, 0), 'head': (-8, 0, 0)}),
+                (.45, {'upper_arm_R': (-115, 10, 0), 'forearm_R': (-65, 0, 0), 'head': (-4, 0, 0), 'spine': (4, 0, 0)})]),
+  'throw': (2.6, [(0, {}),
+                  (.55, {'spine': (35, 0, 0), 'upper_arm_R': (-45, -10, 0), 'forearm_R': (-15, 0, 0), 'upper_arm_L': (-20, 12, 0), 'thigh_L': (-12, 0, 0), 'shin_L': (18, 0, 0), 'thigh_R': (-12, 0, 0), 'shin_R': (18, 0, 0)}),
+                  (1.1, {'spine': (-8, 0, -30), 'head': (0, 0, 25), 'upper_arm_R': (30, 90, 0), 'forearm_R': (0, 90, 0), 'upper_arm_L': (-70, 0, 0), 'forearm_L': (-20, 0, 0), 'thigh_L': (-15, 0, 0), 'shin_L': (15, 0, 0)}),
+                  (1.42, {'spine': (18, 0, 28), 'head': (0, 0, -10), 'upper_arm_R': (-85, -15, 0), 'forearm_R': (-10, 0, 0), 'upper_arm_L': (-10, 30, 0), 'thigh_L': (-25, 0, 0), 'shin_L': (20, 0, 0), 'thigh_R': (10, 0, 0)}),
+                  (1.8, {'spine': (28, 0, 20), 'upper_arm_R': (-45, -35, 0), 'forearm_R': (-20, 0, 0), 'upper_arm_L': (0, 15, 0), 'thigh_L': (-15, 0, 0), 'shin_L': (15, 0, 0)})]),
+  'smash': (1.3, [(0, {'spine': (10, 0, 0), 'upper_arm_L': (-50, 0, -22), 'upper_arm_R': (-50, 0, 22), 'forearm_L': (-25, 0, 0), 'forearm_R': (-25, 0, 0)}),
+                  (.6, {'spine': (-12, 0, 0), 'head': (-10, 0, 0), 'upper_arm_L': (-160, -12, 0), 'upper_arm_R': (-160, 12, 0), 'forearm_L': (-35, 0, 0), 'forearm_R': (-35, 0, 0)}),
+                  (.82, {'spine': (32, 0, 0), 'head': (10, 0, 0), 'upper_arm_L': (-60, 0, -22), 'upper_arm_R': (-60, 0, 22), 'forearm_L': (-10, 0, 0), 'forearm_R': (-10, 0, 0),
+                         'thigh_L': (-12, 0, 0), 'shin_L': (16, 0, 0), 'thigh_R': (-12, 0, 0), 'shin_R': (16, 0, 0)})]),
+  'kick': (1.4, [(0, {'upper_arm_L': (0, -10, 0), 'upper_arm_R': (0, 10, 0)}),
+                 (.45, {'thigh_R': (25, 0, 0), 'shin_R': (70, 0, 0), 'spine': (-5, 0, 0), 'upper_arm_L': (-20, -35, 0), 'upper_arm_R': (20, 35, 0), 'thigh_L': (-5, 0, 0), 'shin_L': (10, 0, 0)}),
+                 (.72, {'thigh_R': (-80, 0, 0), 'shin_R': (8, 0, 0), 'foot_R': (-15, 0, 0), 'spine': (-18, 0, 0), 'upper_arm_L': (-30, -45, 0), 'upper_arm_R': (10, 45, 0), 'shin_L': (8, 0, 0)}),
+                 (1.0, {'thigh_R': (-30, 0, 0), 'shin_R': (60, 0, 0), 'spine': (-5, 0, 0)})]),
+}
+sc.render.fps = 30
+rig.animation_data_create()
+for pb in rig.pose.bones: pb.rotation_mode = 'QUATERNION'
+names = [n for n, *_ in RIG_BONES]
+for cname, (length, keys) in CLIPS.items():
+    act = bpy.data.actions.new(cname); rig.animation_data.action = act
+    prev = {}
+    for t, k in keys + [(length, keys[0][1])]:
+        pose = dict(STAND); pose.update(k)
+        for n in names:
+            D = Euler([R(a) for a in pose.get(n, (0, 0, 0))], 'XYZ').to_quaternion()
+            Rb = arm.bones[n].matrix_local.to_quaternion()
+            q = Rb.inverted() @ D @ Rb
+            if n in prev and prev[n].dot(q) < 0: q.negate()
+            prev[n] = q
+            pb = rig.pose.bones[n]; pb.rotation_quaternion = q
+            pb.keyframe_insert('rotation_quaternion', frame=1 + round(t * 30))
+    tr = rig.animation_data.nla_tracks.new(); tr.name = cname
+    tr.strips.new(cname, 1, act)
+    rig.animation_data.action = None
+for g, _ in ACTORS:
+    for ob in g:
+        ob.parent = rig
+        m = ob.modifiers.new('Armature', 'ARMATURE'); m.object = rig
+for o in bpy.context.selected_objects: o.select_set(False)
+for g in groups:
+    for ob in g: ob.select_set(True)
+rig.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_vertex_color='ACTIVE',
-                          export_normals=True, export_texcoords=True, export_materials='EXPORT', export_yup=True, export_apply=True)
+                          export_normals=True, export_texcoords=True, export_materials='EXPORT', export_yup=True, export_apply=False,
+                          export_animations=True, export_animation_mode='NLA_TRACKS', export_skins=True, export_anim_slide_to_zero=True, export_force_sampling=True)
 print('ok', OUT)

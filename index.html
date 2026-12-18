@@ -63,7 +63,7 @@ li{margin:4px 0}
       <li><b>Revenir devant la statue</b> : deux touchers rapides.</li>
       <li><b>L'arme</b> : approchez la main (ou un objet) à moins de 50 cm devant la caméra du téléphone : une arme apparaît devant vous ; elle disparaît 3 secondes après.</li>
       <li>Le bâtiment est, au nord-est de la statue, se traverse par un porche de 5 m de large et 3 m de haut.</li>
-      <li><b>La manifestation</b> : au départ, retournez-vous. Les manifestants occupent le nord de la place, face au barrage de gendarmes mobiles ; les fourgons attendent derrière la ligne.</li>
+      <li><b>La manifestation</b> : au départ, retournez-vous. Les manifestants occupent le nord de la place, face au barrage de gendarmes mobiles ; certains lèvent les bras, d'autres jettent des pierres sur les boucliers. À l'ouest de la foule, un groupe casse une voiture ; plus à l'ouest, d'autres attaquent le bâtiment B à coups de pioche et de pied.</li>
       <li><b>Caler la scène sur la vraie caserne</b> : regardez vers vos pieds, un panneau apparaît ; visez « Calage par la caméra » du regard et touchez l'écran. L'image de la caméra s'affiche en grand, avec les arêtes des bâtiments virtuels en jaune par-dessus. Relevez la tête, comparez avec les vrais bâtiments, puis corrigez depuis le panneau : tourner de 0,5°, décaler la scène de 20 cm (↑ = vers l'avant de votre regard), échelle ± 1 % (gardée pour la prochaine fois). Restez immobile pendant le calage. « Terminer le calage » pour revenir à la scène.</li>
       <li>Bouton Retour d'Android pour quitter.</li>
     </ol>
@@ -74,7 +74,7 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
-  <p class="small" id="ver">Version 1.4 — 18 décembre 2026</p>
+  <p class="small" id="ver">Version 1.5 — 18 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -89,6 +89,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 {
 const $ = s => document.querySelector(s);
 const V3 = THREE.Vector3;
@@ -429,10 +430,177 @@ plaque('D', X(450), 3.2, Z(905) - .03, Math.PI); plaque('E', X(905) - .03, 3.2, 
 obj(new THREE.PlaneGeometry(3.2, .5), tmat(signTex('RUE LOUIS BEAUNIER', '#1f3f86', '#ffffff', 512, 80, 'bold 44px Georgia, serif')), (gS.a + gS.b) / 2 - 5, 2.1, S1 + .25, 1, 1, 1, 0, 0, 0);
 obj(new THREE.PlaneGeometry(2.6, .5), tmat(signTex('CASERNE AUGEREAU', '#f4f1ea', '#1f3f86', 512, 96, 'bold 50px Georgia, serif')), (X(540) + X(595)) / 2, 11.6, Z(235) + 1.23, 1, 1, 1, 0, 0, 0);
 
+/* ---------- Émeute : manifestants animés (squelette et animations faits dans Blender), voiture cassée, bâtiment dégradé ---------- */
+// Animations : cheer (bras levés), fist (poing levé), throw (lancer de pierre), smash (coup de barre ou de pioche), kick (coup de pied).
+const CAR = { x: -13.5, z: -9 };                    // voiture cassée, à l'ouest de la foule
+const WALL_X = X(275);                              // façade est du bâtiment B, face à la place
+const RIOT_EV = { throw: [.55, 1.42], smash: .82, kick: .72 };   // prise de la pierre et lâcher ; impacts
+function riotLayout(r) {
+  const k = () => 'K' + Math.floor(r() * 6);
+  ACT.push(['W0', 'smash', CAR.x - .6, 0, CAR.z - .88 - 1.25, 0, 'car'], ['W1', 'smash', CAR.x + .7, 0, CAR.z + .88 + 1.25, Math.PI, 'car'],
+           [k(), 'kick', CAR.x + 2.1 + .72, 0, CAR.z + .2, -Math.PI / 2, 'car'], [k(), 'kick', CAR.x - 1.3, 0, CAR.z + .88 + .72, Math.PI, 'car'],
+           [k(), 'cheer', CAR.x + .3, 1.52, CAR.z, .3, 'roof']);
+  ACT.push(['W2', 'smash', WALL_X + 1.42, 0, -6.2, -Math.PI / 2, 'wall'], ['W3', 'smash', WALL_X + 1.42, 0, -3.4, -Math.PI / 2, 'wall'],
+           [k(), 'kick', WALL_X + .72, 0, 0, -Math.PI / 2, 'door'], [k(), 'kick', WALL_X + .72, 0, -8.6, -Math.PI / 2, 'wall'],
+           [k(), 'cheer', WALL_X + 4.5, 0, -1.8, -Math.PI / 2 + .5, 'crowd'], [k(), 'fist', WALL_X + 4.2, 0, -7.5, -Math.PI / 2 - .4, 'crowd']);
+  for (const a of ACT) if (a[6] !== 'roof') solid(a[2] - .25, a[2] + .25, a[4] - .25, a[4] + .25, 1.9);
+  solid(CAR.x - 2.2, CAR.x + 2.2, CAR.z - .95, CAR.z + .95, 1.6);
+}
+const riot = new THREE.Group(); riot.userData.noCal = true; world.add(riot);   // caché pendant le calage, comme les voitures
+// la voiture : carrosserie cabossée, vitres étoilées, éclats de verre autour
+const car = new THREE.Group(); car.position.set(CAR.x, 0, CAR.z); car.rotation.y = .12; riot.add(car);
+{
+  let s = 99; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+  const dent = (g, a) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > .2 || r() < .5) p.setXYZ(i, p.getX(i) * (1 - r() * a), p.getY(i) - r() * a * 2, p.getZ(i) * (1 - r() * a)); g.computeVertexNormals(); return g; };
+  const paint = new THREE.MeshLambertMaterial({ color: 0x8c939b });
+  const body = dent(new THREE.BoxGeometry(4.2, .75, 1.75, 10, 2, 5), .03); body.translate(0, .6, 0);
+  const cab = dent(new THREE.BoxGeometry(2.2, .55, 1.55, 6, 2, 4), .04); cab.translate(-.2, 1.25, 0);
+  car.add(new THREE.Mesh(body, paint), new THREE.Mesh(cab, paint));
+  const crack = tex(256, 128, g => {
+    g.fillStyle = '#1c252d'; g.fillRect(0, 0, 256, 128); g.strokeStyle = 'rgba(225,235,240,.85)'; g.lineWidth = 1.5;
+    for (const [cx, cy] of [[70, 60], [190, 70]]) for (let i = 0; i < 14; i++) { let x = cx, y = cy; g.beginPath(); g.moveTo(x, y); const a = i / 14 * 6.28; for (let k = 0; k < 6; k++) { x += Math.cos(a + (r() - .5)) * 12; y += Math.sin(a + (r() - .5)) * 12; g.lineTo(x, y); } g.stroke(); }
+    g.fillStyle = '#05080b'; g.beginPath(); g.ellipse(190, 70, 26, 18, .3, 0, 6.3); g.fill();   // trou dans la vitre
+  }, false);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(2.02, .45, 1.57), new THREE.MeshLambertMaterial({ map: crack })); glass.position.set(-.2, 1.25, 0); car.add(glass);
+  const wheelG = new THREE.CylinderGeometry(.33, .33, .24, 14).rotateX(Math.PI / 2), tyre = lam(0x18191b);
+  for (const x of [-1.35, 1.35]) for (const z of [-.8, .8]) { const w = new THREE.Mesh(wheelG, tyre); w.position.set(x, .33, z); car.add(w); }
+  for (const x of [-2.11, 2.11]) for (const z of [-.6, .6]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.02, .1, .24), lam(x > 0 ? 0xd8d4c4 : 0x8a1a1a)); l.position.set(x, .74, z); car.add(l); }
+  // éclats de verre et morceaux de carrosserie au sol
+  const n = 70, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(.06, .05).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xcfe3ec, side: THREE.DoubleSide }), n), M = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) { const a = r() * 6.28, d = 1 + r() * 1.8; im.setMatrixAt(i, M.compose(new V3(CAR.x + Math.cos(a) * d * 1.6, .035, CAR.z + Math.sin(a) * d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0)), new V3(.5 + r(), 1, .5 + r()))); }
+  riot.add(im);
+}
+// le bâtiment B attaqué : trous dans l'enduit, briques à nu, porte défoncée, gravats au pied du mur
+{
+  let s = 7; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+  const hole = tex(256, 192, g => {
+    g.clearRect(0, 0, 256, 192);
+    const blob = (rx, ry, jag) => { g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.283, k = 1 - r() * jag; g.lineTo(128 + Math.cos(a) * rx * k, 96 + Math.sin(a) * ry * k); } g.closePath(); };
+    blob(122, 90, .35); g.fillStyle = '#9d9483'; g.fill();                  // enduit arraché
+    blob(95, 66, .3); g.save(); g.clip(); g.fillStyle = '#6e3a26'; g.fillRect(0, 0, 256, 192);
+    g.fillStyle = '#a5552b'; for (let y = 0; y < 192; y += 16) for (let x = (y / 16 % 2) * 16; x < 256; x += 34) g.fillRect(x, y, 31, 13);   // briques
+    g.restore(); blob(40, 28, .45); g.fillStyle = 'rgba(25,15,10,.85)'; g.fill();   // trou profond
+  }, false);
+  const holeM = new THREE.MeshLambertMaterial({ map: hole, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 });
+  for (const [z, y, sc] of [[-6.2, 1.15, 1], [-6.9, .7, .6], [-3.4, 1.2, 1.1], [-2.7, .65, .55], [-8.6, .55, .5], [-4.8, 1.6, .45]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1 * sc, .8 * sc), holeM); m.position.set(WALL_X + .03, y, z); m.rotation.y = Math.PI / 2; riot.add(m);
+  }
+  const door = tex(128, 192, g => {
+    g.fillStyle = '#4a2f1d'; g.fillRect(0, 0, 128, 192); g.strokeStyle = '#2a1a10'; g.lineWidth = 3; for (let x = 8; x < 128; x += 20) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 192); g.stroke(); }
+    g.fillStyle = '#0d0907'; g.beginPath(); g.moveTo(40, 120); for (let i = 0; i < 12; i++) g.lineTo(64 + Math.cos(i / 12 * 6.28) * (18 + r() * 26), 135 + Math.sin(i / 12 * 6.28) * (14 + r() * 22)); g.fill();   // panneau enfoncé
+    g.strokeStyle = '#c9a77c'; g.lineWidth = 2; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(64, 135); g.lineTo(64 + (r() - .5) * 120, 135 + (r() - .5) * 110); g.stroke(); }   // échardes
+  }, false);
+  const d = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.8), new THREE.MeshLambertMaterial({ map: door, polygonOffset: true, polygonOffsetFactor: -4 }));
+  d.position.set(WALL_X + .045, 1.4, 0); d.rotation.y = Math.PI / 2; riot.add(d);
+  const n = 90, im = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial(), n), M = new THREE.Matrix4(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const z = [-6.2, -3.4, -8.6, 0][i % 4] + (r() - .5) * 1.6, sz = .03 + r() * .07;
+    im.setMatrixAt(i, M.compose(new V3(WALL_X + .2 + r() * r() * 1.4, sz * .6, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 3, r() * 3, r() * 3)), new V3(sz, sz * .7, sz)));
+    im.setColorAt(i, c.set(r() < .5 ? 0xd8c9a8 : r() < .5 ? 0xa5552b : 0x9d9483));
+  }
+  riot.add(im);
+}
+// pierres (dans la main, en vol, au sol) et débris (verre, enduit) : deux maillages instanciés
+const STONES = 70, DEBRIS = 160;
+const stoneIM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.065, 0), lam(0x6e685f), STONES);
+const debIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), DEBRIS);
+for (const im of [stoneIM, debIM]) { im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; riot.add(im); }
+const _xrmR = new THREE.Matrix4(), _xrqR = new THREE.Quaternion(), _xrvR = new V3(), _xrsR = new V3(), _xhideR = new THREE.Matrix4().makeScale(0, 0, 0);
+const stones = Array.from({ length: STONES }, () => ({ on: 0, p: new V3(), v: new V3(), rest: 0, spin: Math.random() * 6 }));
+const debris = Array.from({ length: DEBRIS }, () => ({ life: 0, p: new V3(), v: new V3(), s: .03 }));
+let stoneNext = 20, stoneFirst = 20, debNext = 0;
+for (let i = 0; i < STONES; i++) stoneIM.setMatrixAt(i, _xhideR);
+for (let i = 0; i < DEBRIS; i++) { debIM.setMatrixAt(i, _xhideR); debIM.setColorAt(i, new THREE.Color(1, 1, 1)); }
+// quelques pierres déjà tombées entre les deux camps
+{ let s = 3; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+  for (let i = 0; i < 20; i++) { const st = stones[i]; st.on = 2; st.p.set(-14 + r() * 32, .03, 1 + r() * 6.4); } }
+function burst(p, kind, n) {
+  const col = kind === 'glass' ? [0xd9ecf2, 0xa9c6d2] : kind === 'paint' ? [0x8c939b, 0x6f767d] : kind === 'wood' ? [0x4a2f1d, 0xc9a77c] : [0xd8c9a8, 0xa5552b];
+  for (let i = 0; i < n; i++) {
+    const d = debris[debNext]; debIM.setColorAt(debNext, new THREE.Color(col[i % 2])); debNext = (debNext + 1) % DEBRIS;
+    d.life = 3 + Math.random() * 2; d.p.copy(p); d.s = (kind === 'glass' ? .02 : .03) + Math.random() * .04;
+    d.v.set((Math.random() - .5) * 3, 1 + Math.random() * 2.5, (Math.random() - .5) * 3);
+  }
+  debIM.instanceColor.needsUpdate = true;
+}
+const carShake = { v: 0 };
+const ACTORS3 = [];
+function riotUpdate(dt) {
+  if (!dt) return;
+  const now = performance.now() / 1000;
+  for (const A of ACTORS3) {
+    A.mixer.update(dt);
+    const t = A.act.time, crossed = e => A.prev <= t ? (A.prev < e && e <= t) : (e > A.prev || e <= t);
+    if (A.clip === 'throw') {
+      const [pick, rel] = RIOT_EV.throw;
+      if (t > pick && t < rel) { A.hand.getWorldPosition(_xrvR); world.worldToLocal(_xrvR); stones[A.slot].on = 3; stones[A.slot].p.copy(_xrvR); }
+      else if (stones[A.slot].on === 3) stones[A.slot].on = 0;
+      if (crossed(rel)) {   // la pierre part vers la ligne de gendarmes
+        const st = stones[stoneNext]; stoneNext = stoneNext + 1 >= STONES ? stoneFirst : stoneNext + 1;
+        A.hand.getWorldPosition(_xrvR); world.worldToLocal(_xrvR); st.p.copy(_xrvR); st.on = 1; st.rest = 0;
+        const short = Math.random() < .25, tx = A.x + (Math.random() - .5) * 4, tz = short ? 3 + Math.random() * 4 : 7.5, ty = short ? 0 : .8 + Math.random() * .9;
+        const T = Math.max(.8, Math.hypot(tx - _xrvR.x, tz - _xrvR.z) / 11);
+        st.v.set((tx - _xrvR.x) / T, (ty - _xrvR.y) / T + 4.9 * T, (tz - _xrvR.z) / T);
+      }
+    } else if (A.clip === 'smash' || A.clip === 'kick') {
+      if (crossed(A.clip === 'smash' ? RIOT_EV.smash : RIOT_EV.kick)) {
+        const f = A.clip === 'smash' ? 1.35 : .7, y = A.clip === 'smash' ? (A.role === 'car' ? 1.05 : 1.15) : .75;
+        _xrvR.set(A.x + Math.sin(A.ry) * f, y, A.z + Math.cos(A.ry) * f);
+        if (A.role === 'car') { carShake.v = Math.min(1, carShake.v + .7); burst(_xrvR, Math.random() < .5 ? 'glass' : 'paint', 8); }
+        else burst(_xrvR, A.role === 'door' ? 'wood' : 'plaster', A.clip === 'smash' ? 12 : 6);
+      }
+    }
+    if (A.role === 'roof') { const b = Math.abs(Math.sin(now * Math.PI * 1.1 + A.ph)); A.c.position.y = A.y + b * .22; if (b < .08) carShake.v = Math.max(carShake.v, .25); }
+    A.prev = t;
+  }
+  // voiture qui encaisse
+  carShake.v *= Math.exp(-dt * 5); car.rotation.z = Math.sin(now * 37) * .025 * carShake.v; car.rotation.x = Math.sin(now * 29) * .02 * carShake.v;
+  // pierres
+  for (let i = 0; i < STONES; i++) {
+    const st = stones[i];
+    if (!st.on) { stoneIM.setMatrixAt(i, _xhideR); continue; }
+    if (st.on === 1) {
+      st.v.y -= 9.8 * dt; st.p.addScaledVector(st.v, dt);
+      if (st.p.z > 7.45 && st.v.z > 0 && st.p.y < 1.75) { st.v.set(st.v.x * .2, Math.abs(st.v.y) * .2 + .4, -st.v.z * .18); burst(st.p, 'glass', 2); }   // rebond sur les boucliers
+      if (st.p.y < .04) { st.p.y = .04; st.on = 2; }
+    }
+    _xrqR.setFromEuler(_e.set(st.spin + (st.on === 1 ? now * 9 : 0), st.spin * 2, 0));
+    stoneIM.setMatrixAt(i, _xrmR.compose(st.p, _xrqR, _xrsR.set(1, .8, 1)));
+  }
+  stoneIM.instanceMatrix.needsUpdate = true;
+  for (let i = 0; i < DEBRIS; i++) {
+    const d = debris[i];
+    if (d.life <= 0) { debIM.setMatrixAt(i, _xhideR); continue; }
+    d.life -= dt;
+    if (d.p.y > d.s / 2) { d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); } else { d.p.y = d.s / 2; d.v.set(0, 0, 0); }
+    const k = Math.min(1, d.life);
+    debIM.setMatrixAt(i, _xrmR.compose(d.p, _xrqR.setFromEuler(_e.set(d.life * 4, d.life * 3, 0)), _xrsR.set(d.s * k, d.s * .4 * k, d.s * k)));
+  }
+  debIM.instanceMatrix.needsUpdate = true;
+}
+function spawnActors(gltf) {
+  const rig = gltf.scene.getObjectByName('RIG'); if (!rig) return;
+  const clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  let s = 515; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+  let slot = 0;
+  for (const [body, clip, x, y, z, ry, role] of ACT) {
+    const c = SkeletonUtils.clone(rig), drop = [];
+    c.traverse(o => { if (o.isSkinnedMesh) { if (o.name !== body + '_body') drop.push(o); else { o.material = mat; o.frustumCulled = false; } } });
+    for (const o of drop) o.parent.remove(o);
+    c.position.set(x, y, z); c.rotation.y = ry; riot.add(c);
+    const mixer = new THREE.AnimationMixer(c), act = mixer.clipAction(clips[clip]);
+    act.play(); act.timeScale = role === 'crowd' ? .85 + r() * .35 : .92 + r() * .16; act.time = r() * clips[clip].duration;
+    ACTORS3.push({ c, mixer, act, clip, role, x, y, z, ry, ph: r() * 3, prev: act.time, hand: c.getObjectByName('hand_R'), slot: clip === 'throw' ? slot++ : -1 });
+  }
+  stoneNext = stoneFirst = 20 + slot;
+  for (const A of ACTORS3) if (A.slot >= 0) A.slot += 20;
+}
+
 /* ---------- Manifestation et barrage de gendarmes mobiles (personnages modélisés dans Blender : people.json, un glTF) ---------- */
 // Les manifestants occupent le nord de la place et font face au sud ; la ligne de gendarmes, boucliers levés, leur fait face
 // à 9 m, entre eux et la statue. Au départ (devant la statue), il suffit de se retourner pour les voir.
-const CROWD = [], COPS = [];
+const CROWD = [], COPS = [], ACT = [];
 {
   let s = 4242; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
   for (let x = -15; x <= 17.6; x += 1.25) COPS.push(['G' + (r() < .5 ? 0 : 1), x + (r() - .5) * .1, 8 + (r() - .5) * .16, Math.PI + (r() - .5) * .08]);
@@ -442,12 +610,16 @@ const CROWD = [], COPS = [];
   for (let z = -2.2; z > -21; z -= 1.3) for (let x = -16; x < 19; x += 1.3) {
     const px = x + (r() - .5) * .8, pz = z + (r() - .5) * .8;
     if (Math.abs(px - 1) < 2.7 && pz > -2.9) continue;                    // place de la banderole
+    if (Math.abs(px + 13.5) < 4.4 && Math.abs(pz + 9) < 3.6) continue;     // autour de la voiture cassée
     const edge = Math.min(px + 16, 19 - px, pz + 21) / 4;                  // la foule s'éclaircit sur les bords
     const dens = (.85 - (-2.2 - pz) * .028) * Math.min(1, edge);
     if (r() > dens) continue;
-    const back = -pz > 8;
-    CROWD.push(['P' + Math.floor(r() * 12), px, pz, (r() - .5) * (back ? 1.4 : .6)]);
+    const back = -pz > 8, kind = r();
+    if (pz > -4.8 && kind < .45 && ACT.filter(a => a[1] === 'throw').length < 12) ACT.push(['K' + Math.floor(r() * 6), 'throw', px, 0, pz, (r() - .5) * .3, 'crowd']);   // lanceurs de pierres
+    else if (pz > -14 && kind > .82) ACT.push(['K' + Math.floor(r() * 6), r() < .55 ? 'cheer' : 'fist', px, 0, pz, (r() - .5) * .6, 'crowd']);   // bras levés
+    else CROWD.push(['P' + Math.floor(r() * 12), px, pz, (r() - .5) * (back ? 1.4 : .6)]);
   }
+  riotLayout(r);
   for (const [, x, z] of COPS) solid(x - .32, x + .32, z - .32, z + .32, 1.9);
   for (const [n, x, z] of CROWD) if (n === 'BANNER') solid(x - 2.2, x + 2.2, z - .5, z + .3, 1.9); else solid(x - .24, x + .24, z - .24, z + .24, 1.9);
 }
@@ -503,7 +675,7 @@ new GLTFLoader().load('people.json', gltf => {
   gltf.scene.updateMatrixWorld(true);
   const geos = {};   // 'P3' → [[géométrie, matériau], …]
   gltf.scene.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.isSkinnedMesh) return;
     const [v, part] = o.name.split('_'), g = o.geometry.clone().applyMatrix4(o.matrixWorld);
     const m = part === 'sign' ? M.sign : part === 'visor' ? M.visor : part === 'shield' ? M.shield : part === 'cloth' ? M.banner : v[0] === 'P' ? M.pBody : M.gBody;
     (geos[v] = geos[v] || []).push([g, m]);
@@ -520,7 +692,8 @@ new GLTFLoader().load('people.json', gltf => {
     im.computeBoundingSphere(); if (m.transparent) im.renderOrder = 2;
     world.add(im);
   }
-  window.augereau.people = all.length;
+  spawnActors(gltf);
+  window.augereau.people = all.length + ACTORS3.length; window.augereau.actors = ACTORS3.length; window.augereau.riot = ACTORS3; window.augereau.stones = stones;
 }, undefined, e => console.warn('people.json', e));
 
 /* ---------- Fusion ---------- */
@@ -781,7 +954,7 @@ function renderCal(camObj, W, H, rt = calRT) {
   lineMat.resolution.set(W, H);
   renderer.getClearColor(_cc); const ca = renderer.getClearAlpha(), gv = gun.visible;
   renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
-  const inst = world.children.filter(o => o.isInstancedMesh);   // arbres et voitures : ne cachent pas les arêtes
+  const inst = world.children.filter(o => o.isInstancedMesh || o.userData.noCal);   // arbres et voitures : ne cachent pas les arêtes
   sky.visible = false; gun.visible = false; inst.forEach(o => o.visible = false); scene.overrideMaterial = ghostMat;
   renderer.render(scene, camObj);
   scene.overrideMaterial = null; sky.visible = true; gun.visible = gv; inst.forEach(o => o.visible = true);
@@ -962,6 +1135,7 @@ const _sz = new THREE.Vector2();
 renderer.setAnimationLoop((t, frame) => {
   crowdT.value = t / 1000;
   const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t;
+  riotUpdate(dt);
   if (frame) return xrFrame(frame, dt);
   if (mode === 'preview') updatePreview(dt);
   else { const a = t / 1000; cam.position.set(Math.sin(a * .05) * 6, 1.7, 22); cam.rotation.set(.04, Math.sin(a * .07) * .45, 0); }   // vue d'ambiance derrière le menu

@@ -29,3 +29,12 @@ python blender/people.py -- people.glb blender/apercu-personnages.png
 ```
 
 Dans la scène, environ 200 manifestants occupent le nord de la place d'armes, face à une ligne de 36 gendarmes et à deux fourgons ; les pancartes et les bras levés se balancent.
+
+### Émeute animée
+
+Le script crée aussi dix corps « acteurs » partageant un squelette (16 os) et cinq animations exportées en pistes NLA : `cheer` (bras levés), `fist` (poing levé), `throw` (lancer de pierre), `smash` (coup de barre ou de pioche à deux mains) et `kick` (coup de pied). Dans la scène, une cinquantaine de manifestants les jouent :
+
+- au premier rang, une douzaine lancent des pierres qui rebondissent sur les boucliers des gendarmes ;
+- dans la foule, d'autres lèvent les bras ou le poing ;
+- à l'ouest de la foule, un groupe casse une voiture (barres de fer, coups de pied, un manifestant saute sur le toit) : la voiture tremble, du verre vole ;
+- devant le bâtiment B, deux manifestants attaquent la façade à la pioche et deux autres la porte et le mur à coups de pied : trous dans l'enduit, porte enfoncée, gravats.
