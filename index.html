@@ -429,7 +429,7 @@ plaque('D', X(450), 3.2, Z(905) - .03, Math.PI); plaque('E', X(905) - .03, 3.2, 
 obj(new THREE.PlaneGeometry(3.2, .5), tmat(signTex('RUE LOUIS BEAUNIER', '#1f3f86', '#ffffff', 512, 80, 'bold 44px Georgia, serif')), (gS.a + gS.b) / 2 - 5, 2.1, S1 + .25, 1, 1, 1, 0, 0, 0);
 obj(new THREE.PlaneGeometry(2.6, .5), tmat(signTex('CASERNE AUGEREAU', '#f4f1ea', '#1f3f86', 512, 96, 'bold 50px Georgia, serif')), (X(540) + X(595)) / 2, 11.6, Z(235) + 1.23, 1, 1, 1, 0, 0, 0);
 
-/* ---------- Manifestation et barrage de gendarmes mobiles (personnages modélisés dans Blender : people.glb) ---------- */
+/* ---------- Manifestation et barrage de gendarmes mobiles (personnages modélisés dans Blender : people.json, un glTF) ---------- */
 // Les manifestants occupent le nord de la place et font face au sud ; la ligne de gendarmes, boucliers levés, leur fait face
 // à 9 m, entre eux et la statue. Au départ (devant la statue), il suffit de se retourner pour les voir.
 const CROWD = [], COPS = [];
@@ -489,7 +489,7 @@ function crowdTextures() {
   });
   return { sign, shield, banner };
 }
-new GLTFLoader().load('people.glb', gltf => {
+new GLTFLoader().load('people.json', gltf => {
   const T = crowdTextures();
   const M = {
     pBody: swayMat(new THREE.MeshLambertMaterial({ vertexColors: true })),
@@ -521,7 +521,7 @@ new GLTFLoader().load('people.glb', gltf => {
     world.add(im);
   }
   window.augereau.people = all.length;
-}, undefined, e => console.warn('people.glb', e));
+}, undefined, e => console.warn('people.json', e));
 
 /* ---------- Fusion ---------- */
 for (const [mat, list] of parts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; world.add(m); }

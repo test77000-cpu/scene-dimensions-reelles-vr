@@ -20,11 +20,12 @@ Le plan a été relevé sur une vue satellite : dimensions à ± 10 %, à corrig
 
 ## Manifestation et gendarmes mobiles
 
-Les personnages (`people.glb`) sont modélisés dans Blender par le script `blender/people.py` : douze manifestants différents (pancartes, drapeau, mégaphone, poing levé, gilets jaunes), deux gendarmes mobiles avec bouclier et un officier, et une banderole tenue par deux manifestants. L'ombrage (occlusion ambiante) est calculé par Cycles et enregistré dans les couleurs de sommets. Pour les régénérer :
+Les personnages (`people.json`, un glTF au format texte) sont modélisés dans Blender par le script `blender/people.py` : douze manifestants différents (pancartes, drapeau, mégaphone, poing levé, gilets jaunes), deux gendarmes mobiles avec bouclier et un officier, et une banderole tenue par deux manifestants. L'ombrage (occlusion ambiante) est calculé par Cycles et enregistré dans les couleurs de sommets. Pour les régénérer :
 
 ```
 pip install bpy        # Blender en module Python (Python 3.13)
 python blender/people.py -- people.glb blender/apercu-personnages.png
+# puis convertir people.glb en people.json (glTF à tampon intégré)
 ```
 
 Dans la scène, environ 200 manifestants occupent le nord de la place d'armes, face à une ligne de 36 gendarmes et à deux fourgons ; les pancartes et les bras levés se balancent.
