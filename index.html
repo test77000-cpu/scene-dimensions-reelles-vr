@@ -74,7 +74,7 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
-  <p class="small" id="ver">Version 1.6 — 19 décembre 2026</p>
+  <p class="small" id="ver">Version 1.7 — 19 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -472,7 +472,7 @@ function riotLayout(r) {
   const k = () => 'K' + Math.floor(r() * 6);
   ACT.push(['W0', 'smash', CAR.x - .6, 0, CAR.z - .88 - 1.25, 0, 'car'], ['W1', 'smash', CAR.x + .7, 0, CAR.z + .88 + 1.25, Math.PI, 'car'],
            [k(), 'kick', CAR.x + 2.1 + .72, 0, CAR.z + .2, -Math.PI / 2, 'car'], [k(), 'kick', CAR.x - 1.3, 0, CAR.z + .88 + .72, Math.PI, 'car'],
-           [k(), 'cheer', CAR.x + .3, 1.52, CAR.z, .3, 'roof']);
+           [k(), 'cheer', CAR.x - .1, 1.36, CAR.z, .3, 'roof']);
   ACT.push(['W2', 'smash', WALL_X + 1.42, 0, -6.2, -Math.PI / 2, 'wall'], ['W3', 'smash', WALL_X + 1.42, 0, -3.4, -Math.PI / 2, 'wall'],
            [k(), 'kick', WALL_X + .72, 0, 0, -Math.PI / 2, 'door'], [k(), 'kick', WALL_X + .72, 0, -8.6, -Math.PI / 2, 'wall'],
            [k(), 'cheer', WALL_X + 4.5, 0, -1.8, -Math.PI / 2 + .5, 'crowd'], [k(), 'fist', WALL_X + 4.2, 0, -7.5, -Math.PI / 2 - .4, 'crowd']);
@@ -484,20 +484,29 @@ const riot = new THREE.Group(); riot.userData.noCal = true; world.add(riot);   /
 const car = new THREE.Group(); car.position.set(CAR.x, 0, CAR.z); car.rotation.y = .12; riot.add(car);
 {
   let s = 99; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
-  const dent = (g, a) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > .2 || r() < .5) p.setXYZ(i, p.getX(i) * (1 - r() * a), p.getY(i) - r() * a * 2, p.getZ(i) * (1 - r() * a)); g.computeVertexNormals(); return g; };
-  const paint = new THREE.MeshLambertMaterial({ color: 0x8c939b });
-  const body = dent(new THREE.BoxGeometry(4.2, .75, 1.75, 10, 2, 5), .03); body.translate(0, .6, 0);
-  const cab = dent(new THREE.BoxGeometry(2.2, .55, 1.55, 6, 2, 4), .04); cab.translate(-.2, 1.25, 0);
-  car.add(new THREE.Mesh(body, paint), new THREE.Mesh(cab, paint));
-  const crack = tex(256, 128, g => {
-    g.fillStyle = '#1c252d'; g.fillRect(0, 0, 256, 128); g.strokeStyle = 'rgba(225,235,240,.85)'; g.lineWidth = 1.5;
-    for (const [cx, cy] of [[70, 60], [190, 70]]) for (let i = 0; i < 14; i++) { let x = cx, y = cy; g.beginPath(); g.moveTo(x, y); const a = i / 14 * 6.28; for (let k = 0; k < 6; k++) { x += Math.cos(a + (r() - .5)) * 12; y += Math.sin(a + (r() - .5)) * 12; g.lineTo(x, y); } g.stroke(); }
-    g.fillStyle = '#05080b'; g.beginPath(); g.ellipse(190, 70, 26, 18, .3, 0, 6.3); g.fill();   // trou dans la vitre
+  const crack = tex(256, 256, g => {   // haut : pare-brise percé ; bas : lunette arrière étoilée
+    g.fillStyle = '#1c252d'; g.fillRect(0, 0, 256, 256); g.strokeStyle = 'rgba(225,235,240,.85)'; g.lineWidth = 1.5;
+    for (const [cx, cy, n] of [[80, 60, 16], [190, 75, 14], [128, 190, 18]]) for (let i = 0; i < n; i++) {
+      let x = cx, y = cy; g.beginPath(); g.moveTo(x, y); const a = i / n * 6.28;
+      for (let k = 0; k < 7; k++) { x += Math.cos(a + (r() - .5)) * 11; y += Math.sin(a + (r() - .5)) * 11; g.lineTo(x, y); } g.stroke();
+      if (i % 3 === 0) { g.beginPath(); g.arc(cx, cy, 12 + r() * 20, a, a + .5); g.stroke(); }
+    }
+    g.fillStyle = '#05080b'; g.beginPath(); g.ellipse(190, 75, 28, 19, .3, 0, 6.3); g.fill();   // trou dans le pare-brise
   }, false);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(2.02, .45, 1.57), new THREE.MeshLambertMaterial({ map: crack })); glass.position.set(-.2, 1.25, 0); car.add(glass);
-  const wheelG = new THREE.CylinderGeometry(.33, .33, .24, 14).rotateX(Math.PI / 2), tyre = lam(0x18191b);
-  for (const x of [-1.35, 1.35]) for (const z of [-.8, .8]) { const w = new THREE.Mesh(wheelG, tyre); w.position.set(x, .33, z); car.add(w); }
-  for (const x of [-2.11, 2.11]) for (const z of [-.6, .6]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.02, .1, .24), lam(x > 0 ? 0xd8d4c4 : 0x8a1a1a)); l.position.set(x, .74, z); car.add(l); }
+  crack.flipY = false;
+  const tmp = [];   // ancienne voiture en boîtes, gardée jusqu'au chargement du modèle Blender
+  { const paint = new THREE.MeshLambertMaterial({ color: 0x8c939b }), b = new THREE.Mesh(new THREE.BoxGeometry(4.2, .75, 1.75), paint), c = new THREE.Mesh(new THREE.BoxGeometry(2.2, .55, 1.55), paint);
+    b.position.y = .6; c.position.set(-.2, 1.25, 0); tmp.push(b, c); car.add(b, c); }
+  new GLTFLoader().load('wreck.json', gltf => {
+    for (const m of tmp) car.remove(m);
+    const vc = new THREE.MeshLambertMaterial({ vertexColors: true }), vc2 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const gl = new THREE.MeshLambertMaterial({ map: crack, side: THREE.DoubleSide });
+    gltf.scene.traverse(o => { if (o.isMesh) {
+      const m = new THREE.Mesh(o.geometry, o.name.startsWith('WRECK_glass') ? gl : o.name === 'WRECK_hood' ? vc2 : vc);
+      m.position.copy(o.position); m.quaternion.copy(o.quaternion); car.add(m);
+    } });
+    window.augereau.wreck = true;
+  }, undefined, e => console.warn('wreck.json', e));
   // éclats de verre et morceaux de carrosserie au sol
   const n = 70, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(.06, .05).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xcfe3ec, side: THREE.DoubleSide }), n), M = new THREE.Matrix4();
   for (let i = 0; i < n; i++) { const a = r() * 6.28, d = 1 + r() * 1.8; im.setMatrixAt(i, M.compose(new V3(CAR.x + Math.cos(a) * d * 1.6, .035, CAR.z + Math.sin(a) * d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0)), new V3(.5 + r(), 1, .5 + r()))); }

@@ -45,6 +45,8 @@ Le script crée aussi dix corps « acteurs » partageant un squelette (16 os) et
 - **Ciel** (`sky.jpg`) : panorama équirectangulaire, ciel physique et nuages procéduraux (`blender/sky.py`).
 - **Platanes** (`trees.json`) : trois arbres (tronc tacheté, branches, houppier en touffes) avec occlusion ambiante (`blender/trees.py`).
 - **Voitures** (`cars.json`) : berline, citadine, break et fourgon, carrosserie teintée voiture par voiture (`blender/cars.py`).
+- **Personnages** (`people.json`, `blender/people.py`) : visages (yeux, sourcils, bouche, nez), mâchoire, coiffures en volume, barbes, queues-de-cheval, casquettes à visière, bonnets à revers ; corps plus réalistes (épaules, biceps, cuisses, mollets, talons) ; semelles, ceintures, cols, fermetures, grain du tissu et genoux de jean usés.
+- **Voiture en cours de casse** (`wreck.json`, `blender/wreck.py`) : berline remaillée en voxels puis déformée (toit enfoncé, portières et capot cabossés), capot plié et soulevé sur le moteur, vitres latérales brisées sur l'habitacle (sièges, tableau de bord, volant), pare-brise et lunette fissurés, pare-chocs arraché, phare cassé, pneu crevé, rétroviseur arraché, éclats de peinture, occlusion ambiante.
 
 Pour recalculer l'éclairage après une modification de la scène :
 

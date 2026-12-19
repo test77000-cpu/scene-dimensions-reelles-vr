@@ -4,6 +4,7 @@
 # lissé par subdivision, coloré par zones (peau, haut, pantalon, chaussures), puis l'occlusion
 # ambiante est calculée par Cycles et multipliée dans les couleurs de sommets.
 import bpy, bmesh, math, random, sys
+from mathutils import noise
 from mathutils import Vector, Matrix
 
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -97,21 +98,25 @@ LAST_J = {}
 def human(name, P, off=(0, 0, 0)):
     """corps (sans la tête) ; P : paramètres. Renvoie l'objet et les positions des mains."""
     g, shw, hipw = P.get('g', 1), P.get('shw', 1), P.get('hipw', 1)
+    P.setdefault('seed', random.random() * 100)
     V, R, E = [], [], []
     def v(p, r): V.append(Vector(p)); R.append(r); return len(V) - 1
     def e(a, b, lab): E.append((a, b, lab))
-    pel = v((0, 0, .95), (.165 * g * hipw, .12 * g))
-    wai = v((0, 0, 1.1), (.15 * g, .11 * g))
-    che = v((0, 0, 1.31), (.185 * g * shw, .125 * g))
-    nek = v((0, 0, 1.47), (.052, .052)); top = v((0, 0, 1.55), (.048, .048))
+    pel = v((0, 0, .95), (.17 * g * hipw, .125 * g))
+    wai = v((0, -.005, 1.1), (.152 * g, .112 * g))
+    che = v((0, -.012, 1.3), (.19 * g * shw, .13 * g))
+    nek = v((0, .005, 1.47), (.058, .058)); top = v((0, .01, 1.55), (.05, .052))
     e(pel, wai, 'torso'); e(wai, che, 'torso'); e(che, nek, 'neck'); e(nek, top, 'neck')
     st, kf = P.get('stance', .03), P.get('knee', .0)
     for s in (-1, 1):
-        hip = v((s * .09, 0, .9), (.095 * g, .095 * g))
-        kne = v((s * (.1 + st * .6), -kf, .5), (.064, .064))
-        ank = v((s * (.1 + st), .01, .1), (.048, .048))
-        toe = v((s * (.105 + st), -.13, .045), (.05, .034))
-        e(pel, hip, 'pelvis'); e(hip, kne, 'leg'); e(kne, ank, 'leg'); e(ank, toe, 'foot')
+        hip = v((s * .09, .005, .9), (.1 * g, .1 * g))
+        thi = v((s * (.095 + st * .3), -kf * .5, .7), (.085 * g, .088 * g))
+        kne = v((s * (.1 + st * .6), -kf, .5), (.066, .068))
+        caf = v((s * (.1 + st * .8), .012 - kf * .5, .33), (.066, .072))
+        ank = v((s * (.1 + st), .01, .1), (.046, .048))
+        hee = v((s * (.1 + st), .045, .05), (.048, .04))
+        toe = v((s * (.105 + st), -.14, .045), (.055, .038))
+        e(pel, hip, 'pelvis'); e(hip, thi, 'leg'); e(thi, kne, 'leg'); e(kne, caf, 'leg'); e(caf, ank, 'leg'); e(ank, toe, 'foot'); e(ank, hee, 'foot')
     for s in (-1, 1):
         k = 'L' if s > 0 else 'R'
         LAST_J['hip' + k] = Vector((s * .09, 0, .9)); LAST_J['kne' + k] = Vector((s * (.1 + st * .6), -kf, .5)); LAST_J['ank' + k] = Vector((s * (.1 + st), .01, .1)); LAST_J['toe' + k] = Vector((s * (.105 + st), -.13, .045))
@@ -122,8 +127,9 @@ def human(name, P, off=(0, 0, 0)):
         W, hint, hdir = P['arm'](s)
         El, Wr = ik(S, W, hint)
         H = Wr + (Vector(hdir).normalized() if hdir else (Wr - El).normalized()) * .075
-        sh = v(S, (.062, .062)); el = v(El, (.047, .047)); wr = v(Wr, (.036, .036)); ha = v(H, (.045, .028))
-        e(che, sh, 'torso'); e(sh, el, 'arm'); e(el, wr, 'forearm'); e(wr, ha, 'hand')
+        sh = v(S, (.07, .068)); bi = v((S + El) / 2, (.057, .057)); el = v(El, (.048, .048)); fo = v(El + (Wr - El) * .35, (.05, .05))
+        wr = v(Wr, (.037, .037)); ha = v(H, (.048, .026))
+        e(che, sh, 'torso'); e(sh, bi, 'arm'); e(bi, el, 'arm'); e(el, fo, 'forearm'); e(fo, wr, 'forearm'); e(wr, ha, 'hand')
         hands[s] = (H + Vector(off), Wr + Vector(off))
         LAST_J['sh' + ('L' if s > 0 else 'R')], LAST_J['el' + ('L' if s > 0 else 'R')], LAST_J['wr' + ('L' if s > 0 else 'R')], LAST_J['ha' + ('L' if s > 0 else 'R')] = S, El, Wr, H
     me = bpy.data.meshes.new(name)
@@ -138,9 +144,9 @@ def human(name, P, off=(0, 0, 0)):
     me.skin_vertices[0].data[pel].use_root = True
     sub = ob.modifiers.new('Sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
     bpy.ops.object.modifier_apply(modifier='Skin'); bpy.ops.object.modifier_apply(modifier='Sub')
-    dec = ob.modifiers.new('Dec', 'DECIMATE'); dec.ratio = .36; bpy.ops.object.modifier_apply(modifier='Dec')
+    dec = ob.modifiers.new('Dec', 'DECIMATE'); dec.ratio = .42; bpy.ops.object.modifier_apply(modifier='Dec')
     bm = bmesh.new(); bm.from_mesh(me)   # coupes nettes aux limites des vêtements
-    for z in [.12, .98, 1.43] + ([.72] if P.get('coat') else []) + ([1.055, 1.105, 1.215, 1.265] if P.get('vest') else []):
+    for z in [.035, .12, .955, .985, 1.4, 1.43] + ([.72] if P.get('coat') else []) + ([1.055, 1.105, 1.215, 1.265] if P.get('vest') else []):
         bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1))
     bm.to_mesh(me); bm.free()
     # couleurs par zone
@@ -148,42 +154,110 @@ def human(name, P, off=(0, 0, 0)):
     a = me.color_attributes.new('Base', 'FLOAT_COLOR', 'CORNER')
     for poly in me.polygons:
         p = poly.center
-        lab = min(E, key=lambda ed: dist_seg(p, V[ed[0]], V[ed[1]]))[2]
+        ds = sorted((dist_seg(p, V[ed[0]], V[ed[1]]), ed[2]) for ed in E)
+        lab = ds[0][1]
+        if lab == 'hand':   # main près de la hanche : ne pas colorer la hanche en peau
+            other = next(d for d in ds if d[1] not in ('hand', 'forearm'))
+            if other[0] < ds[0][0] + .025: lab = other[1]
         z = p.z
-        if z < .12: c = 'shoes'
+        if z < .035: c = 'sole'
+        elif z < .12: c = 'shoes'
+        elif lab == 'foot': c = 'shoes' if z < .16 else 'pants'
         elif lab in ('pelvis', 'leg'): c = 'coat' if P.get('coat') and z > .72 else 'pants'
         elif lab == 'torso': c = ('coat' if P.get('coat') else 'pants') if z < .98 else 'top'
         elif lab == 'neck': c = 'top' if z < 1.43 else ('scarf' if P.get('scarf') else 'skin')
         elif lab == 'arm': c = 'sleeve'
         elif lab == 'forearm': c = 'sleeve' if P.get('long', True) else 'skin'
         else: c = 'hands'
-        col = C[c]
+        col = list(C.get(c) or C['shoes'])
+        if c == 'sole': col = list(lin('#d8d6d0') if C['shoes'][0] < .1 else lin('#1a1a1a'))
+        if c in ('pants', 'top', 'sleeve', 'coat'):
+            n = 0; fab = True
+            if c == 'pants' and lab == 'leg' and abs(z - .5) < .08: n += .1                    # genoux usés
+            if c == 'pants' and .955 < z < .985 and not P.get('coat'): col = list(lin('#2a1d14')); fab = False   # ceinture
+            if c == 'top' and 1.4 < z < 1.43: n -= .18                                            # col
+            if c in ('top', 'sleeve', 'coat') and lab == 'torso' and abs(p.x) < .012 and p.y < 0 and (P.get('coat') or P.get('zip')): n -= .3   # fermeture
+            col = [min(1, x * (1 + n)) for x in col[:3]] + [1]
+        else: fab = False
         if c == 'top' and P.get('vest'):
-            col = lin('#c8d4d6') if any(abs(z - zz) < .025 for zz in (1.08, 1.24)) else lin('#d9ec1f')
-        for li in poly.loop_indices: a.data[li].color = col
+            col = lin('#c8d4d6') if any(abs(z - zz) < .025 for zz in (1.08, 1.24)) else lin('#d9ec1f'); fab = False
+        for li in poly.loop_indices:
+            if fab:   # grain du tissu calculé au sommet : pas de couture de couleur entre faces voisines
+                q = me.vertices[me.loops[li].vertex_index].co
+                m = 1 + noise.noise(q * 9 + Vector((P['seed'], 0, 0))) * .09 + noise.noise(q * 40) * .04
+                a.data[li].color = [min(1, x * m) for x in col[:3]] + [1]
+            else: a.data[li].color = col
     for poly in me.polygons: poly.use_smooth = True
     for vt in me.vertices: vt.co += Vector(off)
     return ob, hands
 
+def skull(name, o, col):
+    """tête en œuf : mâchoire plus étroite, menton, pommettes"""
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=11, radius=1)
+    for v in bm.verts:
+        x, y, z = v.co
+        k = 1 - .2 * max(0, -z) ** 1.5                       # mâchoire plus fine
+        x *= k * (1 - .1 * max(0, -y) * max(0, -z))          # joues qui se resserrent vers le menton
+        y = y * (1 - .08 * max(0, z)) - .05 * max(0, -y) * max(0, -z - .4)   # menton avancé
+        v.co = Vector((x * .079, y * .092, z * .108)) + o
+    return finish(bm, name, col)
+
 def head(name, P, off, gear=None):
     o = Vector(off); parts = []
-    C = P['colors']
-    parts.append(sphere(name + 'h', o + Vector((0, -.012, 1.645)), (.08, .09, .104), C['skin'], 12, 8))
-    parts.append(sphere(name + 'n', o + Vector((0, -.1, 1.635)), (.014, .02, .022), C['skin'], 6, 4))
-    for s in (-1, 1): parts.append(sphere(name + 'e', o + Vector((s * .081, 0, 1.645)), (.012, .02, .028), C['skin'], 6, 4))
+    C = P['colors']; male = not P.get('long_hair')
+    hc = o + Vector((0, -.012, 1.645))
+    sk = skull(name + 'h', hc, C['skin']); parts.append(sk)
+    def fy(x, z):   # surface avant du visage
+        ok, loc, *_ = sk.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))
+        return loc.y if ok else o.y - .09
+    parts.append(sphere(name + 'n', Vector((o.x, fy(o.x, 1.63) - .006, 1.63)), (.010, .016, .022), C['skin'], 8, 5))
+    for s in (-1, 1): parts.append(sphere(name + 'e', o + Vector((s * .08, -.002, 1.642)), (.011, .019, .027), C['skin'], 6, 4))
+    eye = lin(random.choice(['#3a2a1e', '#4d6b8a', '#2b2b26', '#5f6e3a']))
+    skin_d = [x * .72 for x in C['skin'][:3]] + [1]
+    for s in (-1, 1):
+        parts.append(sphere(name + 'ew', Vector((o.x + s * .03, fy(o.x + s * .03, 1.66) + .002, 1.66)), (.0095, .005, .0058), lin('#ecebe6'), 8, 4))
+        parts.append(sphere(name + 'ei', Vector((o.x + s * .03, fy(o.x + s * .03, 1.66) - .0025, 1.66)), (.0055, .003, .0055), eye, 6, 4))
+        parts.append(box(name + 'eb', Vector((o.x + s * .031, fy(o.x + s * .031, 1.678) + .001, 1.678)), (.026, .006, .005), C.get('hair') or skin_d, .002,
+                         rot=Matrix.Rotation(s * -.12, 3, 'Y')))
+    lip = [C['skin'][0] * .78, C['skin'][1] * .5, C['skin'][2] * .5, 1]
+    parts.append(sphere(name + 'm', Vector((o.x, fy(o.x, 1.6) + .001, 1.6)), (.017, .005, .0045), lip, 8, 4))
     hat = P.get('hat')
     if gear == 'helmet':
-        parts.append(sphere(name + 'hm', o + Vector((0, 0, 1.675)), (.122, .132, .122), lin('#1f2d4d'), 14, 9, cut=-.25))
+        parts.append(sphere(name + 'hm', o + Vector((0, 0, 1.675)), (.124, .134, .124), lin('#1f2d4d'), 16, 10, cut=-.25))
+        parts.append(sphere(name + 'hr', o + Vector((0, 0, 1.675)), (.127, .137, .02), lin('#c9ced6'), 16, 3))   # liseré
         parts.append(box(name + 'ng', o + Vector((0, .1, 1.575)), (.2, .04, .12), lin('#1a2238'), .015))
         return parts
+    if male and P.get('beard'):
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=9, radius=1)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > -.05 or v.co.y > .35 or (v.co.z > -.62 and v.co.y < -.8 and abs(v.co.x) < .38)], context='VERTS')
+        for v in bm.verts: v.co = Vector((v.co.x * .084, v.co.y * .098, v.co.z * .112)) + hc + Vector((0, -.004, 0))
+        parts.append(finish(bm, name + 'bd', C['hair']))
     if P.get('hair'):
-        parts.append(sphere(name + 'hr', o + Vector((0, .014, 1.668)), (.087, .097, .1), C['hair'], 12, 8, cut=-.15))
-        if P.get('long_hair'): parts.append(sphere(name + 'lh', o + Vector((0, .055, 1.56)), (.085, .05, .15), C['hair'], 10, 6))
+        bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=1)
+        cutz = -.1 if male else -.35
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < cutz - (.0 if v.co.y > -.3 else -.45)], context='VERTS')
+        sd = random.random() * 50
+        for v in bm.verts:
+            d = (1 + .07 * noise.noise(v.co * 3 + Vector((sd, 0, 0))) + (.04 if not male else 0)) * (.9 if hat and v.co.z > -.2 else 1)   # sous le bonnet/la casquette
+            v.co = Vector((v.co.x * .088 * d, v.co.y * .099 * d + .012, v.co.z * .104 * d)) + hc + Vector((0, 0, .014))
+        parts.append(finish(bm, name + 'hr', C['hair']))
+        if P.get('long_hair'):
+            if random.random() < .5:
+                parts.append(sphere(name + 'lh', o + Vector((0, .06, 1.53)), (.09, .055, .17), C['hair'], 12, 7))
+            else:
+                parts.append(sphere(name + 'pt', o + Vector((0, .1, 1.62)), (.03, .035, .03), C['hair'], 8, 5))
+                parts.append(cyl(name + 'pn', o + Vector((0, .115, 1.61)), o + Vector((0, .125, 1.44)), .03, .012, C['hair'], 8))
     if hat == 'cap':
-        parts.append(sphere(name + 'cp', o + Vector((0, .004, 1.69)), (.091, .1, .075), C['hat'], 12, 7, cut=0))
-        parts.append(box(name + 'br', o + Vector((0, -.11, 1.695)), (.15, .1, .012), C['hat'], .004))
+        parts.append(sphere(name + 'cp', o + Vector((0, .004, 1.69)), (.092, .101, .076), C['hat'], 14, 8, cut=0))
+        bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=14, radius=1)
+        for v in bm.verts: v.co = Vector((v.co.x * .085, min(v.co.y, .2) * .075 - .1, 1.693 - .01 * v.co.y * v.co.y)) + o
+        f = finish(bm, name + 'br', C['hat']); parts.append(f)
+        bmf = bmesh.new(); bmf.from_mesh(f.data); bmesh.ops.reverse_faces(bmf, faces=bmf.faces[:])
+        for v in bmf.verts: v.co.z -= .0015
+        me2 = bpy.data.meshes.new(name + 'br2'); bmf.to_mesh(me2); bmf.free(); f2 = link(me2, name + 'br2'); set_color(f2, C['hat']); parts.append(f2)
     elif hat == 'beanie':
-        parts.append(sphere(name + 'bn', o + Vector((0, .006, 1.675)), (.092, .1, .105), C['hat'], 12, 7, cut=-.12))
+        parts.append(sphere(name + 'bn', o + Vector((0, .006, 1.675)), (.094, .102, .107), C['hat'], 14, 8, cut=-.12))
+        parts.append(sphere(name + 'bf', o + Vector((0, .006, 1.632)), (.097, .105, .022), [x * .8 for x in C['hat'][:3]] + [1], 14, 3))
     return parts
 
 def visor(name, off):
@@ -238,7 +312,7 @@ def protester(idx, pose, off=(0, 0, 0)):
          'stance': random.uniform(.0, .06), 'knee': random.uniform(0, .04),
          'long': random.random() < .75, 'coat': random.random() < .3, 'scarf': random.random() < .3,
          'vest': random.random() < .22, 'hair': random.random() < .9, 'long_hair': female and random.random() < .75,
-         'hat': random.choice([None, None, 'cap', 'beanie'])}
+         'hat': random.choice([None, None, 'cap', 'beanie']), 'beard': random.random() < .3, 'zip': random.random() < .4}
     if P['coat']: C['sleeve'] = C['coat']; C['top'] = C['coat'] if not P['vest'] else C['top']
     if random.random() < .25: C['hands'] = lin('#2a2a2a')   # gants
     name = 'P%d' % idx
@@ -377,7 +451,7 @@ def actor(idx, tool, off):
     C = palette(female); C['hands'] = C['skin']
     P = {'arm': ARM['apose'], 'colors': C, 'g': random.uniform(.95, 1.12), 'shw': 1, 'hipw': 1, 'stance': .03, 'knee': 0,
          'long': random.random() < .7, 'coat': random.random() < .25, 'scarf': tool is not None or random.random() < .3,
-         'vest': random.random() < .2, 'hair': True, 'long_hair': female, 'hat': random.choice([None, 'cap', 'beanie'] if tool is None else ['beanie', 'cap'])}
+         'vest': random.random() < .2, 'hair': True, 'long_hair': female, 'hat': random.choice([None, 'cap', 'beanie'] if tool is None else ['beanie', 'cap']), 'beard': random.random() < .3, 'zip': random.random() < .4}
     if P['coat']: C['sleeve'] = C['coat']; C['top'] = C['coat'] if not P['vest'] else C['top']
     if tool: C['scarf'] = lin('#1d1d1d'); C['top'] = C['sleeve'] = lin(random.choice(['#1d1d1d', '#2a2a2e', '#3a3a3e']))   # tenue sombre, foulard
     name = ('W%d' if tool else 'K%d') % idx
@@ -440,7 +514,8 @@ if RENDER:
     lay = bpy.data.objects.new('ground_r', ground.data)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam)
     import os
-    if os.environ.get('CLOSE'): cam.location = (3.2, -5.2, 1.6); cam.rotation_euler = (math.radians(86), 0, math.radians(8)); cam.data.lens = 30
+    if os.environ.get('FACE'): cam.location = (2.5 + float(os.environ['FACE']), -.75, 1.64); cam.rotation_euler = (math.radians(90), 0, 0); cam.data.lens = 60
+    elif os.environ.get('CLOSE'): cam.location = (3.2, -5.2, 1.6); cam.rotation_euler = (math.radians(86), 0, math.radians(8)); cam.data.lens = 30
     else: cam.location = (13.5, -12, 4.2); cam.rotation_euler = (math.radians(76), 0, math.radians(18)); cam.data.lens = 28
     sc.camera = cam
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.5; sun.rotation_euler = (math.radians(50), 0, math.radians(30)); sc.collection.objects.link(sun)
