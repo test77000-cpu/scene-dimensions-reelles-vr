@@ -738,7 +738,7 @@ new GLTFLoader().load('people.json', gltf => {
 // Éclairage précalculé dans Blender (Cycles : soleil, ciel, ombres portées, lumière renvoyée) :
 //  - lm-ground.jpg : le sol, vu de dessus (coordonnées x, z du plan) ;
 //  - lm-atlas.jpg : murs, toits et objets, chaque face rangée dans un atlas (coordonnées « uv1 » calculées ici, à l'identique à chaque chargement).
-const LM = { atlas: 2048, gx0: -125, gx1: 125, gz0: -125, gz1: 170, gain: 2 };
+const LM = { atlas: 2048, gx0: -125, gx1: 125, gz0: -125, gz1: 170, gain: 1.45 };
 const merged = [];
 for (const [mat, list] of parts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; world.add(m); merged.push(m); }
 {
