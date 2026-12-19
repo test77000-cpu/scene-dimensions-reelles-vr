@@ -48,6 +48,11 @@ Le script crée aussi dix corps « acteurs » partageant un squelette (16 os) et
 - **Personnages** (`people.json`, `blender/people.py`) : visages (yeux, sourcils, bouche, nez), mâchoire, coiffures en volume, barbes, queues-de-cheval, casquettes à visière, bonnets à revers ; corps plus réalistes (épaules, biceps, cuisses, mollets, talons) ; semelles, ceintures, cols, fermetures, grain du tissu et genoux de jean usés.
 - **Voiture en cours de casse** (`wreck.json`, `blender/wreck.py`) : berline remaillée en voxels puis déformée (toit enfoncé, portières et capot cabossés), capot plié et soulevé sur le moteur, vitres latérales brisées sur l'habitacle (sièges, tableau de bord, volant), pare-brise et lunette fissurés, pare-chocs arraché, phare cassé, pneu crevé, rétroviseur arraché, éclats de peinture, occlusion ambiante.
 
+- **Façades et toits** (`tex/fa-*.jpg`, `tex/rf-*.jpg`, `blender/textures.py`) : une travée de façade modélisée en 3D (encadrement et clé en pierre, appui, bandeau d'étage, fenêtre à petits bois, rideaux, volets à lames), tuiles canal et ardoises en relief, photographiées en vue orthogonale avec Cycles ; le mur nu garde exactement la couleur d'origine, l'éclairage précalculé reste valable.
+- **Sols** (`tex/gr-*.jpg`) : gravillons de la place d'armes, enrobé avec granulats et fissures, cour, dalles des trottoirs ; variation à grande échelle dans la page pour casser la répétition ; bordures en granit ; marquages routiers et passages piétons, taches d'huile, piétinement sous la foule, traces de pneus, flaques qui reflètent le ciel.
+- **Fumées et feu** (`tex/smoke.png`, `blender/smoke.py`) : bouffées volumétriques rendues dans Blender ; gaz lacrymogène autour des grenades, fumigènes rouges dans la foule, voiture en feu (flammes et fumée noire), poussière à chaque coup sur le mur.
+- **Compression** : les modèles (`people.json`, `trees.json`, `cars.json`, `wreck.json`) passent par gltfpack (meshopt + quantification), environ 4 fois plus légers ; la page les décode avec `MeshoptDecoder`. Conversion : `gltfpack -i x.glb -o y.glb -cc -kn -km -ke -kv -vtf` puis `node blender/glb2json.js y.glb x.json`.
+
 Pour recalculer l'éclairage après une modification de la scène :
 
 ```
