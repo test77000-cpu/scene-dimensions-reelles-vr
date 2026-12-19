@@ -38,3 +38,18 @@ Le script crée aussi dix corps « acteurs » partageant un squelette (16 os) et
 - dans la foule, d'autres lèvent les bras ou le poing ;
 - à l'ouest de la foule, un groupe casse une voiture (barres de fer, coups de pied, un manifestant saute sur le toit) : la voiture tremble, du verre vole ;
 - devant le bâtiment B, deux manifestants attaquent la façade à la pioche et deux autres la porte et le mur à coups de pied : trous dans l'enduit, porte enfoncée, gravats.
+
+## Graphismes calculés dans Blender
+
+- **Éclairage précalculé** (`lm-atlas.jpg`, `lm-ground.jpg`) : Cycles calcule le soleil, la lumière du ciel, les ombres portées (bâtiments, arbres, voitures, foule, gendarmes) et la lumière renvoyée. La page range chaque face dans un atlas (coordonnées `uv1`, recalculées à l'identique à chaque chargement) ; le sol utilise une vue de dessus. Les surfaces fixes passent alors en matériau non éclairé + carte d'éclairage, plus beau et moins coûteux pour le téléphone. `?nolm` dans l'adresse désactive l'éclairage précalculé.
+- **Ciel** (`sky.jpg`) : panorama équirectangulaire, ciel physique et nuages procéduraux (`blender/sky.py`).
+- **Platanes** (`trees.json`) : trois arbres (tronc tacheté, branches, houppier en touffes) avec occlusion ambiante (`blender/trees.py`).
+- **Voitures** (`cars.json`) : berline, citadine, break et fourgon, carrosserie teintée voiture par voiture (`blender/cars.py`).
+
+Pour recalculer l'éclairage après une modification de la scène :
+
+```
+python3 -m http.server 8765 &                 # depuis ce dossier
+node blender/export_bake_scene.js             # Playwright : exporte bakescene.glb (surfaces + obstacles)
+python blender/bake_light.py -- bakescene.glb . 48 2048 2048
+```

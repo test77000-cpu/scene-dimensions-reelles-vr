@@ -74,7 +74,7 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
-  <p class="small" id="ver">Version 1.5 — 18 décembre 2026</p>
+  <p class="small" id="ver">Version 1.6 — 19 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -124,7 +124,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight, false);
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const scene = new THREE.Scene();
-const HORIZON = new THREE.Color('#cfdce6');
+const HORIZON = new THREE.Color('#c6cacb');   // brume de l'horizon, prise sur le ciel rendu par Blender
 scene.fog = new THREE.Fog(HORIZON, 70, 420);
 const world = new THREE.Group(); scene.add(world);   // la caserne, en coordonnées « plan » (mètres)
 
@@ -393,6 +393,19 @@ for (const [x, z] of [[X(770), Z(1100)], [X(820), Z(1120)], [X(560), Z(1220)], [
     solid(x - .35, x + .35, z - .35, z + .35, 8);
   });
   world.add(trunk, crown);
+  new GLTFLoader().load('trees.json', gltf => {
+    gltf.scene.updateMatrixWorld(true);
+    const geos = []; gltf.scene.traverse(o => { if (o.isMesh) geos.push(o.geometry.clone().applyMatrix4(o.matrixWorld)); });
+    if (!geos.length) return;
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), byV = geos.map(() => []);
+    let s = 21; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+    TREES.forEach(([x, z]) => byV[Math.floor(r() * geos.length)].push([x, z, r() * 6.28, .85 + r() * .3, r()]));
+    byV.forEach((list, v) => { if (!list.length) return;
+      const im = new THREE.InstancedMesh(geos[v], mat, list.length);
+      list.forEach(([x, z, ry, sc, t], i) => { im.setMatrixAt(i, M.compose(new V3(x, 0, z), _q.setFromEuler(_e.set(0, ry, 0)), new V3(sc, sc * (.95 + t * .1), sc))); im.setColorAt(i, c.setRGB(.9 + t * .2, .95 + t * .1, .9 + (1 - t) * .15)); });
+      im.computeBoundingSphere(); world.add(im); });
+    world.remove(trunk, crown); window.augereau && (window.augereau.trees = true);
+  }, undefined, e => console.warn('trees.json', e));
 }
 
 /* ---------- Voitures stationnées ---------- */
@@ -419,6 +432,26 @@ for (const x of [-13.5, 17.5]) CARS.push([x, 15.5, Math.PI / 2, '#1f3566', true]
   mk1(carG, cars, new THREE.MeshLambertMaterial());
   const gm = new THREE.MeshLambertMaterial({ color: 0x1c252d }); gm.userData.fixed = true; mk1(glass, cars, gm);
   mk1(van, vans, new THREE.MeshLambertMaterial());
+  // voitures modélisées dans Blender (cars.json) : carrosserie teintée voiture par voiture, vitres, roues et feux
+  const boxes = world.children.slice(-3);
+  new GLTFLoader().load('cars.json', gltf => {
+    gltf.scene.updateMatrixWorld(true);
+    const G = {}; gltf.scene.traverse(o => { if (o.isMesh) G[o.name] = o.geometry.clone().applyMatrix4(o.matrixWorld); });
+    const paintM = new THREE.MeshLambertMaterial({ vertexColors: true }), trimM = new THREE.MeshLambertMaterial({ vertexColors: true });
+    let s = 77; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+    const byV = [[], [], [], []];
+    for (const c of CARS) byV[c[4] ? 3 : Math.floor(r() * 3)].push(c);
+    const M = new THREE.Matrix4(), col = new THREE.Color();
+    byV.forEach((list, v) => { if (!list.length) return;
+      for (const part of ['paint', 'trim']) {
+        const g = G['C' + v + '_' + part]; if (!g) continue;
+        const im = new THREE.InstancedMesh(g, part === 'paint' ? paintM : trimM, list.length);
+        list.forEach((c, i) => { im.setMatrixAt(i, M.compose(new V3(c[0], 0, c[1]), _q.setFromEuler(_e.set(0, c[2] + Math.PI + ((i * 7) % 5 - 2) * .012, 0)), new V3(1, 1, 1))); if (part === 'paint') im.setColorAt(i, col.set(c[3])); });
+        im.computeBoundingSphere(); world.add(im);
+      } });
+    for (const b of boxes) world.remove(b);
+    window.augereau && (window.augereau.cars = true);
+  }, undefined, e => console.warn('cars.json', e));
   for (const c of CARS) { const L = c[4] ? 2.7 : 2.2, Wd = 1; if (Math.abs(Math.sin(c[2])) > .5) solid(c[0] - L, c[0] + L, c[1] - Wd, c[1] + Wd, 1.6); else solid(c[0] - Wd, c[0] + Wd, c[1] - L, c[1] + L, 1.6); }
 }
 
@@ -594,6 +627,11 @@ function spawnActors(gltf) {
     ACTORS3.push({ c, mixer, act, clip, role, x, y, z, ry, ph: r() * 3, prev: act.time, hand: c.getObjectByName('hand_R'), slot: clip === 'throw' ? slot++ : -1 });
   }
   stoneNext = stoneFirst = 20 + slot;
+  // ombre douce au pied de chaque manifestant animé (les personnages immobiles ont la leur dans l'éclairage précalculé)
+  const blobT = tex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.6, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }, false);
+  const blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 }), ACTORS3.length);
+  ACTORS3.forEach((A, i) => blobs.setMatrixAt(i, new THREE.Matrix4().compose(new V3(A.x + .25, A.y + .015, A.z - .12), new THREE.Quaternion(), new V3(1.1, 1, .8))));
+  blobs.renderOrder = 1; riot.add(blobs);
   for (const A of ACTORS3) if (A.slot >= 0) A.slot += 20;
 }
 
@@ -697,7 +735,84 @@ new GLTFLoader().load('people.json', gltf => {
 }, undefined, e => console.warn('people.json', e));
 
 /* ---------- Fusion ---------- */
-for (const [mat, list] of parts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; world.add(m); }
+// Éclairage précalculé dans Blender (Cycles : soleil, ciel, ombres portées, lumière renvoyée) :
+//  - lm-ground.jpg : le sol, vu de dessus (coordonnées x, z du plan) ;
+//  - lm-atlas.jpg : murs, toits et objets, chaque face rangée dans un atlas (coordonnées « uv1 » calculées ici, à l'identique à chaque chargement).
+const LM = { atlas: 2048, gx0: -125, gx1: 125, gz0: -125, gz1: 170, gain: 2 };
+const merged = [];
+for (const [mat, list] of parts) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.matrixAutoUpdate = false; world.add(m); merged.push(m); }
+{
+  const isGround = g => { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) if (n.getY(i) < .99 || p.getY(i) > .12) return false; return true; };
+  const charts = [], A = new V3(), B = new V3(), C = new V3(), D = new V3(), N = new V3(), U = new V3(), W = new V3(), Y = new V3(0, 1, 0);
+  for (const m of merged) {
+    const g = m.geometry, p = g.attributes.position, n = p.count, uv1 = new Float32Array(n * 2);
+    g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+    if ((m.userData.ground = isGround(g))) {
+      for (let i = 0; i < n; i++) { uv1[i * 2] = (p.getX(i) - LM.gx0) / (LM.gx1 - LM.gx0); uv1[i * 2 + 1] = (p.getZ(i) - LM.gz0) / (LM.gz1 - LM.gz0); }
+      continue;
+    }
+    for (let t = 0; t < n; t += 3) {
+      A.fromBufferAttribute(p, t); B.fromBufferAttribute(p, t + 1); C.fromBufferAttribute(p, t + 2);
+      N.subVectors(B, A).cross(W.subVectors(C, A)); if (N.lengthSq() < 1e-12) { charts.push({ m, tris: [t], deg: true }); continue; } N.normalize();
+      let tris = [t];
+      if (t + 3 < n) {   // deux triangles voisins et coplanaires forment un quadrilatère
+        let shared = 0; for (let a = 0; a < 3; a++) { D.fromBufferAttribute(p, t + 3 + a); if (D.distanceToSquared(A) < 1e-8 || D.distanceToSquared(B) < 1e-8 || D.distanceToSquared(C) < 1e-8) shared++; }
+        D.fromBufferAttribute(p, t + 3); const N2 = new V3().subVectors(new V3().fromBufferAttribute(p, t + 4), D).cross(new V3().subVectors(new V3().fromBufferAttribute(p, t + 5), D));
+        if (shared === 2 && N2.lengthSq() > 1e-12 && N2.normalize().dot(N) > .999) { tris.push(t + 3); t += 3; }
+      }
+      if (Math.abs(N.y) > .9) U.set(1, 0, 0); else U.crossVectors(Y, N).normalize();
+      const Vv = new V3().crossVectors(N, U);
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, cx = 0, cz = 0; const pts = [];
+      for (const tt of tris) for (let a = 0; a < 3; a++) { D.fromBufferAttribute(p, tt + a); const x = D.dot(U), y = D.dot(Vv); pts.push(x, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); cx += D.x; cz += D.z; }
+      const k = pts.length / 2; cx /= k; cz /= k;
+      const inside = cx > W0 - 3 && cx < W1 + 3 && cz > N0 - 3 && cz < S1 + 3;
+      charts.push({ m, tris, pts, x0, y0, w: x1 - x0, h: y1 - y0, f: inside ? 1 : .3 });
+    }
+  }
+  // densité (texels par mètre) la plus forte qui tienne dans l'atlas, rangement par étagères
+  const S = LM.atlas, pad = 2, pack = d => {
+    let x = 0, y = 0, rowH = 0;
+    const list = charts.filter(c => !c.deg).map(c => { c.tw = Math.max(2, Math.ceil(c.w * d * c.f)); c.th = Math.max(2, Math.ceil(c.h * d * c.f)); return c; }).sort((a, b) => b.th - a.th || b.tw - a.tw);
+    for (const c of list) {
+      if (c.tw + 2 * pad > S) return false;
+      if (x + c.tw + 2 * pad > S) { x = 0; y += rowH; rowH = 0; }
+      c.px = x + pad; c.py = y + pad; x += c.tw + 2 * pad; rowH = Math.max(rowH, c.th + 2 * pad);
+      if (y + rowH > S) return false;
+    }
+    return true;
+  };
+  let lo = 1, hi = 64; for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (pack(mid)) lo = mid; else hi = mid; }
+  pack(lo); LM.density = lo;
+  for (const c of charts) {
+    const uv1 = c.m.geometry.attributes.uv1.array;
+    if (c.deg) { for (const tt of c.tris) for (let a = 0; a < 3; a++) { uv1[(tt + a) * 2] = .5 / S; uv1[(tt + a) * 2 + 1] = .5 / S; } continue; }
+    const sx = c.w > 0 ? (c.tw - 1) / c.w : 0, sy = c.h > 0 ? (c.th - 1) / c.h : 0;
+    let j = 0;
+    for (const tt of c.tris) for (let a = 0; a < 3; a++, j++) {
+      uv1[(tt + a) * 2] = (c.px + .5 + (c.pts[j * 2] - c.x0) * sx) / S;
+      uv1[(tt + a) * 2 + 1] = (c.py + .5 + (c.pts[j * 2 + 1] - c.y0) * sy) / S;
+    }
+  }
+  LM.charts = charts.length;
+}
+// quand les deux images sont chargées, les surfaces fixes passent à l'éclairage précalculé (plus beau, et moins coûteux à afficher)
+function applyLightmaps(atlas, ground) {
+  for (const t of [atlas, ground]) { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.channel = 1; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; }
+  ground.wrapS = ground.wrapT = THREE.ClampToEdgeWrapping;
+  for (const m of merged) {
+    const o = m.material;
+    if (!o.isMeshLambertMaterial || o.transparent || o.emissive.getHex() !== 0) continue;
+    m.material = new THREE.MeshBasicMaterial({ color: o.color, map: o.map, side: o.side, polygonOffset: o.polygonOffset, polygonOffsetFactor: o.polygonOffsetFactor, polygonOffsetUnits: o.polygonOffsetUnits,
+      lightMap: m.userData.ground ? ground : atlas, lightMapIntensity: Math.PI * LM.gain });
+  }
+  LM.on = true;
+}
+if (!/[?&]nolm\b/.test(location.search)) {
+  const tl = new THREE.TextureLoader(), got = {};
+  const done = () => { if (got.a && got.g) applyLightmaps(got.a, got.g); };
+  tl.load('lm-atlas.jpg', t => { got.a = t; done(); }, undefined, () => {});
+  tl.load('lm-ground.jpg', t => { got.g = t; done(); }, undefined, () => {});
+}
 
 /* ---------- Calage par la caméra : l'image réelle en grand, les arêtes des bâtiments virtuels par-dessus ---------- */
 const edgeScene = new THREE.Scene(), edgeRoot = new THREE.Group(); edgeRoot.matrixAutoUpdate = false; edgeScene.add(edgeRoot);
@@ -716,11 +831,19 @@ world.add(new THREE.HemisphereLight(0xe6f0ff, 0x857a6c, 1.6));
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.position.set(-40, 70, 30); world.add(sun, sun.target);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color('#3f78c4') }, hor: { value: HORIZON.clone() } },
+  // ciel physique et nuages rendus par Blender (sky.jpg, panorama équirectangulaire) ; dégradé en attendant l'image
+  uniforms: { top: { value: new THREE.Color('#3f78c4') }, hor: { value: HORIZON.clone() }, pano: { value: null }, has: { value: 0 } },
   vertexShader: 'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'uniform vec3 top,hor;varying vec3 vP;void main(){float h=max(vP.y,0.);gl_FragColor=vec4(mix(hor,top,pow(h,.55)),1.);\n#include <colorspace_fragment>\n}',
+  fragmentShader: `uniform vec3 top,hor;uniform sampler2D pano;uniform float has;varying vec3 vP;
+void main(){
+  vec3 d=normalize(vP);float h=max(d.y,0.);vec3 c=mix(hor,top,pow(h,.55));
+  if(has>.5){vec2 uv=vec2(.5-atan(-d.z,d.x)/6.2831853,.5+asin(clamp(max(d.y,.004),-1.,1.))/3.1415927);c=texture2D(pano,uv).rgb;}
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`,
 }));
 sky.renderOrder = -1; scene.add(sky);
+new THREE.TextureLoader().load('sky.jpg', t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; sky.material.uniforms.pano.value = t; sky.material.uniforms.has.value = 1; });
 
 /* ---------- Pipeline stéréo + petite vidéo de la caméra (comme Quartier VR) ---------- */
 const eyeRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2, colorSpace: THREE.SRGBColorSpace });
@@ -1153,7 +1276,7 @@ renderer.setAnimationLoop((t, frame) => {
   }
 });
 $('#load').remove();
-window.augereau = { ctl, solids, labels, cam, gun, nudge, cal: () => ({ calOn, CAL, scale: S.scale, panel: panel.visible, hover: uiHover && uiHover.userData.label }), showGun: () => { gunSeen = performance.now() + 1e9; } };
+window.augereau = { LM, merged, ctl, solids, labels, cam, gun, nudge, cal: () => ({ calOn, CAL, scale: S.scale, panel: panel.visible, hover: uiHover && uiHover.userData.label }), showGun: () => { gunSeen = performance.now() + 1e9; } };
 
 // Détection du support WebXR
 (async () => {
