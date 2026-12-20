@@ -50,8 +50,9 @@ Le script crée aussi dix corps « acteurs » partageant un squelette (16 os) et
 
 - **Façades et toits** (`tex/fa-*.jpg`, `tex/rf-*.jpg`, `blender/textures.py`) : une travée de façade modélisée en 3D (encadrement et clé en pierre, appui, bandeau d'étage, fenêtre à petits bois, rideaux, volets à lames), tuiles canal et ardoises en relief, photographiées en vue orthogonale avec Cycles ; le mur nu garde exactement la couleur d'origine, l'éclairage précalculé reste valable.
 - **Sols** (`tex/gr-*.jpg`) : gravillons de la place d'armes, enrobé avec granulats et fissures, cour, dalles des trottoirs ; variation à grande échelle dans la page pour casser la répétition ; bordures en granit ; marquages routiers et passages piétons, taches d'huile, piétinement sous la foule, traces de pneus, flaques qui reflètent le ciel.
+- **Mobilier urbain** (`furniture.json`, `blender/furniture.py`) : lampadaires en fonte à lanterne (tour de la place d'armes), bancs à lattes de bois tournés vers la place avec leur poubelle, poubelles renversées par les manifestants (sac éventré, papiers, bouteilles, canettes, emballages) ; occlusion ambiante et ombre de contact au sol, obstacles pour la marche.
 - **Fumées et feu** (`tex/smoke.png`, `blender/smoke.py`) : bouffées volumétriques rendues dans Blender ; gaz lacrymogène autour des grenades, fumigènes rouges dans la foule, voiture en feu (flammes et fumée noire), poussière à chaque coup sur le mur.
-- **Compression** : les modèles (`people.json`, `trees.json`, `cars.json`, `wreck.json`) passent par gltfpack (meshopt + quantification), environ 4 fois plus légers ; la page les décode avec `MeshoptDecoder`. Conversion : `gltfpack -i x.glb -o y.glb -cc -kn -km -ke -kv -vtf` puis `node blender/glb2json.js y.glb x.json`.
+- **Compression** : les modèles (`people.json`, `trees.json`, `cars.json`, `wreck.json`, `furniture.json`) passent par gltfpack (meshopt + quantification), environ 4 fois plus légers ; la page les décode avec `MeshoptDecoder`. Conversion : `gltfpack -i x.glb -o y.glb -cc -kn -km -ke -kv -vtf` puis `node blender/glb2json.js y.glb x.json`.
 
 Pour recalculer l'éclairage après une modification de la scène :
 

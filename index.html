@@ -74,7 +74,7 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
-  <p class="small" id="ver">Version 1.8 — 20 décembre 2026</p>
+  <p class="small" id="ver">Version 1.9 — 20 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -674,6 +674,37 @@ function riotUpdate(dt) {
     debIM.setMatrixAt(i, _xrmR.compose(d.p, _xrqR.setFromEuler(_e.set(d.life * 4, d.life * 3, 0)), _xrsR.set(d.s * k, d.s * .4 * k, d.s * k)));
   }
   debIM.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- Mobilier urbain (Blender, furniture.json) : lampadaires, bancs, poubelles, poubelles renversées ---------- */
+// Placé hors des maillages fusionnés et avec son propre tirage aléatoire : les cartes d'éclairage restent valables.
+{
+  let s = 909; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+  const LAMPS = [], BENCHES = [], BINS = [], DOWN = [];
+  for (let z = -34; z <= 36; z += 11.7) { if (z < -12 || z > 3) LAMPS.push([-35.3, z, 0]); LAMPS.push([36.1, z, 0]); }       // bords ouest (hors mur dégradé) et est
+  for (let x = -24; x <= 26; x += 12.5) { LAMPS.push([x, -40.9, 0]); if (Math.abs(x - 2) > 4) LAMPS.push([x, 39.6, 0]); }   // bords nord et sud
+  for (const z of [-30, -20, 14, 26]) { BENCHES.push([-33, z, Math.PI / 2]); BENCHES.push([33.5, z, -Math.PI / 2]); }      // bancs tournés vers la place
+  for (const [x, z, ry] of BENCHES) BINS.push([x + (x < 0 ? -.2 : .2), z + 1.6, ry]);
+  DOWN.push([-9, -3.5, .4], [14, -16, 2.1], [-16, -20, -1.2], [WALL_X + 2.5, -11, 1.4], [-10.5, -12, 3]);                   // renversées pendant l'émeute
+  const shadowT = tex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(70,66,60,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
+  const shM = new THREE.MeshBasicMaterial({ map: shadowT, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, polygonOffset: true, polygonOffsetFactor: -8 });
+  const shadows = (list, w, l, parent) => { if (!list.length) return; const gs = list.map(([x, z, ry]) => new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).rotateY(ry).translate(x, .05, z));
+    const m = new THREE.Mesh(mergeGeometries(gs), shM); m.renderOrder = 1; parent.add(m); };
+  shadows(LAMPS, .9, .9, world); shadows(BENCHES, 2.4, 1.2, world); shadows(BINS, .9, .9, world); shadows(DOWN.map(([x, z, ry]) => [x + Math.sin(ry) * .7, z + Math.cos(ry) * .7, ry]), 1.4, 2.4, riot);
+  for (const [x, z] of LAMPS) solid(x - .2, x + .2, z - .2, z + .2, 4.6);
+  for (const [x, z, ry] of BENCHES) { const a = Math.abs(Math.sin(ry)) > .5; solid(x - (a ? .35 : .95), x + (a ? .35 : .95), z - (a ? .95 : .35), z + (a ? .95 : .35), .9); }
+  for (const [x, z] of BINS) solid(x - .3, x + .3, z - .3, z + .3, .9);
+  gltfLoad('furniture.json', gltf => {
+    gltf.scene.updateMatrixWorld(true);
+    const G = {}; gltf.scene.traverse(o => { if (o.isMesh) G[o.name] = o.geometry.clone().applyMatrix4(o.matrixWorld); });
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), M = new THREE.Matrix4(), col = new THREE.Color();
+    const inst = (name, list, parent) => { const g = G[name]; if (!g || !list.length) return;
+      const im = new THREE.InstancedMesh(g, mat, list.length);
+      list.forEach(([x, z, ry], i) => { const t = r(); im.setMatrixAt(i, M.compose(new V3(x, 0, z), _q.setFromEuler(_e.set(0, ry + (t - .5) * .04, 0)), new V3(1, 1, 1))); im.setColorAt(i, col.setScalar(.93 + t * .12)); });
+      im.computeBoundingSphere(); parent.add(im); };
+    inst('LAMP', LAMPS, world); inst('BENCH', BENCHES, world); inst('BIN', BINS, world); inst('BIN_DOWN', DOWN, riot);
+    window.augereau && (window.augereau.furniture = LAMPS.length + BENCHES.length + BINS.length + DOWN.length);
+  }, undefined, e => console.warn('furniture.json', e));
 }
 
 /* ---------- Sol : marquages, flaques, traces (décalcomanies posées sur le sol) ---------- */
