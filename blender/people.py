@@ -558,8 +558,9 @@ from mathutils import Euler, Quaternion
 R = math.radians
 STAND = {'upper_arm_L': (0, 12, 0), 'upper_arm_R': (0, -12, 0), 'forearm_L': (-10, 0, 0), 'forearm_R': (-10, 0, 0)}
 CLIPS = {
-  'cheer': (1.0, [(0, {'upper_arm_L': (0, -150, 0), 'upper_arm_R': (0, 150, 0), 'forearm_L': (0, 20, 0), 'forearm_R': (0, -20, 0), 'head': (-12, 0, 0)}),
-                  (.5, {'upper_arm_L': (0, -118, 0), 'upper_arm_R': (0, 118, 0), 'forearm_L': (0, 50, 0), 'forearm_R': (0, -50, 0), 'head': (-5, 0, 0), 'spine': (5, 0, 0)})]),
+  # deux poings levés qui pompent vers le ciel (bras vers l'avant et le haut, pas sur les côtés : pas de battement d'ailes)
+  'cheer': (1.1, [(0, {'upper_arm_L': (-160, -10, 0), 'upper_arm_R': (-160, 10, 0), 'forearm_L': (-8, 0, 0), 'forearm_R': (-8, 0, 0), 'head': (-10, 0, 0)}),
+                  (.55, {'upper_arm_L': (-138, -12, 0), 'upper_arm_R': (-138, 12, 0), 'forearm_L': (-42, 0, 0), 'forearm_R': (-42, 0, 0), 'head': (-5, 0, 0), 'spine': (3, 0, 0)})]),
   'fist': (.9, [(0, {'upper_arm_R': (-165, 8, 0), 'forearm_R': (-5, 0, 0), 'head': (-8, 0, 0)}),
                 (.45, {'upper_arm_R': (-115, 10, 0), 'forearm_R': (-65, 0, 0), 'head': (-4, 0, 0), 'spine': (4, 0, 0)})]),
   'throw': (2.6, [(0, {}),
