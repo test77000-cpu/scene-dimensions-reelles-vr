@@ -51,7 +51,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la caserne…</p>
 <main id="menu">
   <h1>Caserne <span>Augereau</span> VR</h1>
-  <p class="small" id="ver">Version 2.3 — 23 décembre 2026</p>
+  <p class="small" id="ver">Version 2.4 — 23 décembre 2026</p>
   <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte, avec une manifestation sur la place face à un barrage de gendarmes mobiles. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -67,7 +67,7 @@ li{margin:4px 0}
       <li><b>Revenir devant la statue</b> : deux touchers rapides.</li>
       <li><b>L'arme</b> : approchez la main (ou un objet) à moins de 50 cm devant la caméra du téléphone : une arme apparaît devant vous ; elle disparaît 3 secondes après.</li>
       <li>Le bâtiment est, au nord-est de la statue, se traverse par un porche de 5 m de large et 3 m de haut.</li>
-      <li><b>La manifestation</b> : au départ, retournez-vous. Les manifestants occupent le nord de la place, face au barrage de gendarmes mobiles ; certains lèvent les bras, d'autres jettent des pierres sur les boucliers. À l'ouest de la foule, un groupe casse une voiture ; plus à l'ouest, d'autres attaquent le bâtiment B à coups de pioche et de pied.</li>
+      <li><b>La manifestation</b> : au départ, retournez-vous. Les manifestants occupent le nord de la place, face au barrage de gendarmes mobiles ; certains lèvent les bras, d'autres jettent des pierres sur les boucliers ; au second rang du barrage, des tireurs LBD et des grenadiers. À l'ouest de la foule, un groupe casse une voiture ; plus à l'ouest, d'autres attaquent le bâtiment B à coups de pioche et de pied.</li>
       <li><b>Caler la scène sur la vraie caserne</b> : regardez vers vos pieds, un panneau apparaît ; visez « Calage par la caméra » du regard et touchez l'écran. L'image de la caméra s'affiche en grand, avec les arêtes des bâtiments virtuels en jaune par-dessus. Relevez la tête, comparez avec les vrais bâtiments, puis corrigez depuis le panneau : tourner de 0,5°, décaler la scène de 20 cm (↑ = vers l'avant de votre regard), échelle ± 1 % (gardée pour la prochaine fois). Restez immobile pendant le calage. « Terminer le calage » pour revenir à la scène.</li>
       <li><b>Jour ou nuit</b> : choisissez avant d'entrer (boutons ☀ Jour / ☾ Nuit). Dans le casque, regardez vers vos pieds et visez « Passer en nuit » ; à l'écran, bouton en haut à droite ou touche N. La nuit, les lampadaires sont allumés, la voiture en feu et les fumigènes éclairent la foule, les gyrophares des fourgons clignotent.</li>
       <li>Bouton Retour d'Android pour quitter.</li>
@@ -888,6 +888,7 @@ const CROWD = [], COPS = [], ACT = [];
   for (let x = -15; x <= 17.6; x += 1.25) COPS.push(['G' + (r() < .5 ? 0 : 1), x + (r() - .5) * .1, 8 + (r() - .5) * .16, Math.PI + (r() - .5) * .08]);
   for (const x of [-11, -6.5, -2, 6, 10.5, 15]) COPS.push(['G' + (r() < .5 ? 0 : 1), x, 10.6, Math.PI + (r() - .5) * .2]);
   for (const x of [2, 8.2]) COPS.push(['G2', x, 11.4, Math.PI + (r() - .5) * .4]);
+  COPS.filter(c => c[2] > 10 && c[2] < 11).forEach((c, k) => { c[0] = ['G3', 'G4', 'G0', 'G3', 'G4', 'G1'][k]; });   // second rang : tireurs LBD 40 et grenadiers (Cougar)
   CROWD.push(['BANNER', 1, -1.3, 0]);
   for (let z = -2.2; z > -21; z -= 1.3) for (let x = -16; x < 19; x += 1.3) {
     const px = x + (r() - .5) * .8, pz = z + (r() - .5) * .8;
@@ -946,7 +947,7 @@ function crowdTextures() {
 gltfLoad('people.json', gltf => {
   const T = crowdTextures();
   const M = {
-    pBody: swayMat(new THREE.MeshLambertMaterial({ vertexColors: true })),
+    pBody: swayMat(new THREE.MeshLambertMaterial({ vertexColors: true, userData: { nightBoost: 2 } })),
     gBody: new THREE.MeshLambertMaterial({ vertexColors: true }),
     sign: swayMat(new THREE.MeshLambertMaterial({ map: T.sign })),
     banner: new THREE.MeshLambertMaterial({ map: T.banner }),
@@ -962,11 +963,14 @@ gltfLoad('people.json', gltf => {
     const m = part === 'sign' ? M.sign : part === 'visor' ? M.visor : part === 'shield' ? M.shield : part === 'cloth' ? M.banner : v[0] === 'P' ? M.pBody : M.gBody;
     (geos[v] = geos[v] || []).push([g, m]);
   });
+  geos.G3 = geos.G0; geos.G4 = geos.G1;   // en attendant les gendarmes détaillés (gendarmes.json)
   const all = [...CROWD, ...COPS], byV = {};
   for (const a of all) (byV[a[0]] = byV[a[0]] || []).push(a);
   const Mx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new V3(1, 1, 1), tint = new THREE.Color();
   for (const v in byV) for (const [g, m] of geos[v] || []) {
+    if (v[0] === 'G' && GEND.ok) continue;
     const list = byV[v], im = new THREE.InstancedMesh(g, m, list.length);
+    if (v[0] === 'G') GEND.old.push(im);
     list.forEach(([, x, z, ry], i) => {
       im.setMatrixAt(i, Mx.compose(new V3(x, 0, z), q.setFromAxisAngle(new V3(0, 1, 0), ry), one));
       if (m === M.pBody) { const k = .82 + ((i * 7919 + v.length * 31) % 97) / 97 * .3; im.setColorAt(i, tint.setRGB(k * (.94 + (i * 37 % 11) / 90), k, k * (.94 + (i * 53 % 13) / 100))); }   // nuances : chaque manifestant diffère un peu
@@ -977,6 +981,108 @@ gltfLoad('people.json', gltf => {
   spawnActors(gltf);
   window.augereau.people = all.length + ACTORS3.length; window.augereau.actors = ACTORS3.length; window.augereau.riot = ACTORS3; window.augereau.stones = stones;
 }, undefined, e => console.warn('people.json', e));
+
+/* ---------- Gendarmes mobiles détaillés (gendarmes.json, blender/gendarmes.py) ---------- */
+// Tenue de maintien de l'ordre complète : casque à visière et couvre-nuque, plastron, épaulières, protège-bras, cuissards,
+// genouillères, jambières, ceinturon, sac du masque à gaz ; bouclier en polycarbonate, bâton, LBD 40, lanceur Cougar.
+// Inscriptions (GENDARMERIE, écusson, matricule, drapeau) dessinées ici dans un atlas ; respiration et léger balancement.
+function GEND_TEX() {
+  const C = (w, h, draw) => { const t = tex(w, h, draw, false); t.flipY = false; t.anisotropy = maxAniso; return t; };
+  // dessine une case de l'atlas à la bonne proportion : contenu préparé à l'échelle (aspect = largeur / hauteur réelle)
+  const cell = (g, W, H, [u0, y0, u1, y1], aspect, fn) => {
+    const ch = Math.round((y1 - y0) * H), cw = Math.round(ch * aspect), c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    fn(c.getContext('2d'), cw, ch); g.drawImage(c, u0 * W, y0 * H, (u1 - u0) * W, ch);
+  };
+  const txt = (g, w, h, s, bg, fg, k = .72, font = 'Archivo, Arial Black, sans-serif') => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${Math.round(h * k)}px ${font}`; g.fillText(s, w / 2, h * .54, w * .94); };
+  const labels = C(1024, 512, g => {
+    const W = 1024, H = 512;
+    g.fillStyle = '#151b29'; g.fillRect(0, 0, W, H);
+    cell(g, W, H, [0, 0, 1, .25], 2.6, (c, w, h) => txt(c, w, h, 'GENDARMERIE', '#11151d', '#f2f2ee', .56));
+    cell(g, W, H, [0, .25, .5, .375], 6.3, (c, w, h) => txt(c, w, h, 'GENDARMERIE', '#11151d', '#e8e8e4', .7));
+    cell(g, W, H, [.5, .25, 1, .375], 2, (c, w, h) => txt(c, w, h, 'GENDARMERIE', '#1f2c4b', '#e8e8e4', .36));
+    cell(g, W, H, [0, .5, .25, .75], .83, (c, w, h) => {   // écusson : grenade enflammée blanche sur fond bleu, liseré
+      c.fillStyle = '#e9e7df'; c.beginPath(); c.roundRect(0, 0, w, h, w * .18); c.fill();
+      c.fillStyle = '#1e3a7a'; c.beginPath(); c.roundRect(w * .07, h * .06, w * .86, h * .88, w * .14); c.fill();
+      c.fillStyle = '#f4f1ea'; c.beginPath(); c.arc(w / 2, h * .66, w * .2, 0, 6.3); c.fill();
+      for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(w / 2 + i * w * .07, h * .5); c.quadraticCurveTo(w / 2 + i * w * .14, h * .3, w / 2 + i * w * .05, h * (.14 + Math.abs(i) * .05)); c.lineTo(w / 2 + i * w * .07 + w * .05, h * .5); c.fill(); }
+      c.fillStyle = '#c9a43a'; c.fillRect(w * .3, h * .84, w * .4, h * .04);
+    });
+    cell(g, W, H, [.25, .5, .5, .5625], 3.9, (c, w, h) => txt(c, w, h, '1 2 4 7 3 9 0', '#f2f2ee', '#111', .7, 'monospace'));
+    cell(g, W, H, [.5, .5, .625, .5625], 1.55, (c, w, h) => { ['#1f3f9a', '#f4f4f0', '#d42a2a'].forEach((f, i) => { c.fillStyle = f; c.fillRect(i * w / 3, 0, w / 3 + 1, h); }); });
+  });
+  const shield = C(256, 512, g => {   // polycarbonate teinté, inscription blanche, rayures d'usure
+    g.fillStyle = 'rgba(170,190,205,.22)'; g.fillRect(0, 0, 256, 512);
+    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
+    for (let i = 0; i < 60; i++) { const x = (i * 97) % 256, y = (i * 211) % 512; g.beginPath(); g.moveTo(x, y); g.lineTo(x + ((i * 13) % 40) - 20, y + ((i * 7) % 30) - 15); g.stroke(); }
+    g.save(); g.translate(128, 150); g.scale(1, 1.9); g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '900 34px Archivo, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('GENDARMERIE', 0, 0, 236); g.restore();
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(20, 205, 216, 4);
+  });
+  return { labels, shield };
+}
+const GEND = { ok: false, old: [], lod: [], t: 0 };
+// niveau de détail : les gendarmes proches sont rangés en tête de la version détaillée, les autres dans la version allégée ;
+// chaque version ne dessine que son nombre d'instances (une instance « cachée » coûterait quand même ses sommets)
+function gendLOD(dt) {
+  if (!GEND.lod.length || (GEND.t -= dt) > 0) return; GEND.t = .25;
+  for (const L of GEND.lod) {
+    let ch = false;
+    const far = L.list.map(([, x, z]) => Math.hypot(x - headMap.x, z - headMap.z) > 14);
+    far.forEach((f, i) => { if (f !== L.far[i]) ch = true; L.far[i] = f; });
+    if (!ch) continue;
+    let nh = 0, nl = 0;
+    far.forEach((f, i) => { const im = f ? L.lo : L.hi, k = f ? nl++ : nh++; im.setMatrixAt(k, L.mats[i]); if (im.instanceColor) im.setColorAt(k, L.cols[i]); });
+    L.hi.count = nh; L.lo.count = nl;
+    for (const im of [L.hi, L.lo]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+  }
+}
+gltfLoad('gendarmes.json', gltf => {
+  const T = GEND_TEX();
+  const env = new THREE.TextureLoader().load('sky.jpg', t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; });
+  const sway = m => {   // respiration et balancement, chaque gendarme à son rythme (toutes les pièces bougent ensemble)
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uT = crowdT;
+      sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  float ph = instanceMatrix[3].x * 2.1 + instanceMatrix[3].z * 1.3;
+  float w = clamp((position.y - .45) / 1.2, 0., 1.);
+  transformed.x += sin(uT * .7 + ph) * .014 * w;
+  transformed.z += sin(uT * .53 + ph * 1.7) * .01 * w;
+  transformed.y += sin(uT * 1.7 + ph) * .004 * w;
+#endif`);
+    };
+    m.customProgramCacheKey = () => 'gend-sway';
+    return m;
+  };
+  const M = {
+    body: sway(new THREE.MeshLambertMaterial({ vertexColors: true, userData: { nightBoost: 3.2 } })),
+    label: sway(new THREE.MeshLambertMaterial({ map: T.labels, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, userData: { nightBoost: 3.2 } })),
+    visor: sway(new THREE.MeshLambertMaterial({ color: 0x2c3a48, transparent: true, opacity: .3, depthWrite: false, side: THREE.DoubleSide, envMap: env, combine: THREE.MixOperation, reflectivity: .45 })),
+    shield: sway(new THREE.MeshLambertMaterial({ map: T.shield, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMap: env, combine: THREE.MixOperation, reflectivity: .14 })),
+  };
+  gltf.scene.updateMatrixWorld(true);
+  const geos = {};
+  const LO = {};   // corps allégés (au-delà de 14 m)
+  gltf.scene.traverse(o => { if (!o.isMesh) return; const [v, part] = o.name.split('_'), g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (part === 'lo') { LO[v] = g; return; } if (!M[part]) return; (geos[v] = geos[v] || []).push([g, M[part]]); });
+  if (!geos.G0) return;
+  const byV = {}; for (const c of COPS) (byV[c[0]] = byV[c[0]] || []).push(c);
+  const Mx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new V3(1, 1, 1), tint = new THREE.Color();
+  for (const v in byV) for (const [g, m] of geos[v] || []) {
+    const list = byV[v], im = new THREE.InstancedMesh(g, m, list.length);
+    list.forEach(([, x, z, ry], i) => {
+      im.setMatrixAt(i, Mx.compose(new V3(x, 0, z), q.setFromAxisAngle(new V3(0, 1, 0), ry), one));
+      if (m === M.body) { const k = .92 + ((i * 7919 + x * 131) % 97 + 97) % 97 / 97 * .14; im.setColorAt(i, tint.setRGB(k, k, k * 1.02)); }
+    });
+    im.computeBoundingSphere(); if (m.transparent) im.renderOrder = 2;
+    world.add(im);
+    if (m === M.body && LO[v]) {   // niveau de détail : chaque gendarme est dans l'une des deux versions, l'autre est réduite à rien
+      const lo = new THREE.InstancedMesh(LO[v], m, list.length);
+      const mats = list.map((_, i) => { const x = new THREE.Matrix4(); im.getMatrixAt(i, x); return x; }), cols = list.map((_, i) => { const c = new THREE.Color(); im.getColorAt(i, c); return c; });
+      lo.count = 0; lo.frustumCulled = im.frustumCulled = false; world.add(lo); GEND.lod.push({ hi: im, lo, list, mats, cols, far: list.map(() => null) });
+    }
+  }
+  for (const im of GEND.old) world.remove(im);
+  GEND.ok = true; window.augereau && (window.augereau.gendarmes = COPS.length);
+}, undefined, e => console.warn('gendarmes.json', e));
 
 /* ---------- Fusion ---------- */
 // Éclairage précalculé dans Blender (Cycles : soleil, ciel, ombres portées, lumière renvoyée) :
@@ -1115,8 +1221,8 @@ function nightPatch(m) {
   if (m.blending === THREE.CustomBlending && m.blendSrc === THREE.DstColorFactor) return;   // traces multipliées : elles assombrissent déjà ce qui est dessous
   if (NPATCHED.has(m) || m.userData.noNight || !(m.isMeshBasicMaterial || m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return;
   NPATCHED.add(m);
-  const win = !!(m.map && m.map.userData.facade);
-  if (win) m.defines = { ...(m.defines || {}), NIGHT_WIN: '' };
+  const win = !!(m.map && m.map.userData.facade), boost = m.userData.nightBoost || 1;
+  m.defines = { ...(m.defines || {}), NIGHT_BOOST: boost.toFixed(2) }; if (win) m.defines.NIGHT_WIN = ''; if (boost > 1 && m.isMeshLambertMaterial) m.defines.NIGHT_RIM = '';
   const prev = m.onBeforeCompile, hadPrev = prev !== THREE.Material.prototype.onBeforeCompile, pk = m.customProgramCacheKey;
   const prevKey = !hadPrev ? '' : pk !== THREE.Material.prototype.customProgramCacheKey ? pk.call(m) : prev.toString();
   m.onBeforeCompile = (sh, r) => {
@@ -1132,7 +1238,10 @@ function nightPatch(m) {
     sh.fragmentShader = `varying vec3 vNW; uniform vec3 uNightK; uniform float uNightOn, uWin, uTime; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}];\n` + sh.fragmentShader.replace('#include <opaque_fragment>', `
   if (uNightOn > .5) { vec3 nl = vec3(0.);
     for (int i = 0; i < ${NL}; i++) { vec3 d = vNW - uLP[i].xyz; float d2 = dot(d, d), R = uLP[i].w, f = clamp(1. - d2 / (R * R), 0., 1.); nl += uLC[i] * (f * f * f / (1. + d2 * .2)); }
-    outgoingLight = min(outgoingLight, vec3(1.)) * uNightK + diffuseColor.rgb * nl;
+    outgoingLight = min(outgoingLight, vec3(1.)) * uNightK * NIGHT_BOOST + diffuseColor.rgb * nl;
+  #if defined(NIGHT_RIM) && !defined(FLAT_SHADED)
+    { float rim = 1. - abs(dot(normalize(normal), normalize(vViewPosition))); rim = rim * rim; outgoingLight += vec3(.02, .027, .05) * rim * rim * uWin; }   // liseré de lune : silhouettes lisibles
+  #endif
   #if defined(NIGHT_WIN) && defined(USE_MAP)
     { // fenêtres allumées : la vitre occupe le même rectangle dans chaque travée ; une fenêtre sur trois environ est éclairée
       vec2 w = fract(vMapUv), cell = floor(vMapUv);
@@ -1151,7 +1260,7 @@ function nightPatch(m) {
   }   // le plein soleil précalculé dépasse 1 : plafonné avant la lune
   #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'night|' + (win ? 'w|' : '') + prevKey;
+  m.customProgramCacheKey = () => 'night|' + (win ? 'w|' : '') + boost + '|' + prevKey;
   m.needsUpdate = true;
 }
 const nightPatchAll = () => scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) nightPatch(m); });
@@ -1621,7 +1730,7 @@ const _sz = new THREE.Vector2();
 renderer.setAnimationLoop((t, frame) => {
   crowdT.value = t / 1000;
   const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t;
-  riotUpdate(dt); nightUpdate(dt, t / 1000);
+  riotUpdate(dt); nightUpdate(dt, t / 1000); gendLOD(dt);
   if (frame) return xrFrame(frame, dt);
   if (mode === 'preview') updatePreview(dt);
   else { const a = t / 1000; cam.position.set(Math.sin(a * .05) * 6, 1.7, 22); cam.rotation.set(.04, Math.sin(a * .07) * .45, 0); }   // vue d'ambiance derrière le menu
