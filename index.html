@@ -51,7 +51,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la caserne…</p>
 <main id="menu">
   <h1>Caserne <span>Augereau</span> VR</h1>
-  <p class="small" id="ver">Version 2.2 — 23 décembre 2026</p>
+  <p class="small" id="ver">Version 2.3 — 23 décembre 2026</p>
   <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte, avec une manifestation sur la place face à un barrage de gendarmes mobiles. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -196,6 +196,7 @@ const walkT = bTex(tex(512, 512, g => { g.fillStyle = '#b7b1a6'; g.fillRect(0, 0
 
 // textures modélisées dans Blender (blender/textures.py) : remplacent les dessins ci-dessus dès qu'elles sont chargées
 function bTex(t, name) {
+  if (name.startsWith('fa-')) t.userData.facade = true;   // façade : fenêtres allumées la nuit
   new THREE.TextureLoader().load('tex/' + name + '.jpg', img => { t.dispose(); t.image = img.image; t.needsUpdate = true; });   // nouvelle taille : la texture est recréée
   return t;
 }
@@ -1107,13 +1108,15 @@ const SMOKE_NIGHT = new THREE.Color(.05, .055, .07);
 const MOON = new THREE.Color(.011, .015, .03), NIGHT_FOG = new THREE.Color('#14161d');
 const SRC = [];   // sources de lumière : { p: position dans « world », c: couleur × intensité, r: portée, f: scintillement }
 const NL = 32;
-const nightU = { uNightK: { value: new THREE.Color(1, 1, 1) }, uNightOn: { value: 0 },
+const nightU = { uNightK: { value: new THREE.Color(1, 1, 1) }, uNightOn: { value: 0 }, uWin: { value: 0 }, uTime: { value: 0 },
   uLP: { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -999, 0, 1)) }, uLC: { value: Array.from({ length: NL }, () => new THREE.Color(0, 0, 0)) } };
 const NPATCHED = new WeakSet();   // (pas userData : il est copié quand un matériau est cloné)
 function nightPatch(m) {
   if (m.blending === THREE.CustomBlending && m.blendSrc === THREE.DstColorFactor) return;   // traces multipliées : elles assombrissent déjà ce qui est dessous
   if (NPATCHED.has(m) || m.userData.noNight || !(m.isMeshBasicMaterial || m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return;
   NPATCHED.add(m);
+  const win = !!(m.map && m.map.userData.facade);
+  if (win) m.defines = { ...(m.defines || {}), NIGHT_WIN: '' };
   const prev = m.onBeforeCompile, hadPrev = prev !== THREE.Material.prototype.onBeforeCompile, pk = m.customProgramCacheKey;
   const prevKey = !hadPrev ? '' : pk !== THREE.Material.prototype.customProgramCacheKey ? pk.call(m) : prev.toString();
   m.onBeforeCompile = (sh, r) => {
@@ -1126,13 +1129,29 @@ function nightPatch(m) {
     nw = instanceMatrix * nw;
   #endif
     vNW = (modelMatrix * nw).xyz; }`);
-    sh.fragmentShader = `varying vec3 vNW; uniform vec3 uNightK; uniform float uNightOn; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}];\n` + sh.fragmentShader.replace('#include <opaque_fragment>', `
+    sh.fragmentShader = `varying vec3 vNW; uniform vec3 uNightK; uniform float uNightOn, uWin, uTime; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}];\n` + sh.fragmentShader.replace('#include <opaque_fragment>', `
   if (uNightOn > .5) { vec3 nl = vec3(0.);
     for (int i = 0; i < ${NL}; i++) { vec3 d = vNW - uLP[i].xyz; float d2 = dot(d, d), R = uLP[i].w, f = clamp(1. - d2 / (R * R), 0., 1.); nl += uLC[i] * (f * f * f / (1. + d2 * .2)); }
-    outgoingLight = min(outgoingLight, vec3(1.)) * uNightK + diffuseColor.rgb * nl; }   // le plein soleil précalculé dépasse 1 : plafonné avant la lune
+    outgoingLight = min(outgoingLight, vec3(1.)) * uNightK + diffuseColor.rgb * nl;
+  #if defined(NIGHT_WIN) && defined(USE_MAP)
+    { // fenêtres allumées : la vitre occupe le même rectangle dans chaque travée ; une fenêtre sur trois environ est éclairée
+      vec2 w = fract(vMapUv), cell = floor(vMapUv);
+      vec3 dx = dFdx(vNW), dy = dFdy(vNW), nn = cross(dx, dy);
+      float wall = floor((abs(nn.x) > abs(nn.z) ? vNW.x : vNW.z) * 2. + .5);   // coordonnée constante le long de la façade
+      float h = fract(sin(dot(vec3(cell, wall), vec3(127.1, 311.7, 74.7))) * 43758.5453), h2 = fract(h * 57.31);
+      float lum = dot(diffuseColor.rgb, vec3(.3, .59, .11));
+      float glass = step(.375, w.x) * step(w.x, .622) * step(.233, w.y) * step(w.y, .779) * (1. - smoothstep(.16, .3, lum));
+      if (h < .36 && glass > 0.) {
+        vec3 c = h2 < .55 ? vec3(1., .66, .3) : h2 < .9 ? vec3(1., .82, .55) : vec3(.55, .65, 1.) * (.75 + .25 * sin(uTime * 9. + h * 40.) * sin(uTime * 3.1));
+        float curtain = .6 + .4 * smoothstep(.3, .7, abs(w.x - .4985) / .1235);   // plus clair au milieu, rideaux sur les côtés
+        outgoingLight += c * glass * uWin * (.35 + .4 * fract(h * 13.7)) * curtain;
+      }
+    }
+  #endif
+  }   // le plein soleil précalculé dépasse 1 : plafonné avant la lune
   #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'night|' + prevKey;
+  m.customProgramCacheKey = () => 'night|' + (win ? 'w|' : '') + prevKey;
   m.needsUpdate = true;
 }
 const nightPatchAll = () => scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) nightPatch(m); });
@@ -1164,7 +1183,7 @@ function setNight(on, instant) {
 function nightUpdate(dt, t) {
   NIGHT.k += Math.sign((NIGHT.on ? 1 : 0) - NIGHT.k) * Math.min(Math.abs((NIGHT.on ? 1 : 0) - NIGHT.k), dt / 1.2);
   const k = NIGHT.k;
-  nightU.uNightOn.value = k > 0 ? 1 : 0; sky.material.uniforms.night.value = k; halos.visible = k > 0;
+  nightU.uNightOn.value = k > 0 ? 1 : 0; nightU.uWin.value = k; nightU.uTime.value = t; sky.material.uniforms.night.value = k; halos.visible = k > 0;
   nightU.uNightK.value.copy(_nk.setRGB(1, 1, 1).lerp(MOON, k));
   scene.fog.color.copy(DAY_FOG).lerp(NIGHT_FOG, k); SMOKE_TINT.value.setRGB(1, 1, 1).lerp(SMOKE_NIGHT, k);
   lampHalo.opacity = k;
