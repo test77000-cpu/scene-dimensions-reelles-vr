@@ -77,7 +77,7 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
-  <p class="small" id="ver">Version 2.0 — 23 décembre 2026</p>
+  <p class="small" id="ver">Version 2.1 — 23 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
@@ -689,6 +689,7 @@ const LAMP_POS = [];   // lanternes des lampadaires (éclairage de nuit)
   for (let x = -24; x <= 26; x += 12.5) { LAMPS.push([x, -40.9, 0]); if (Math.abs(x - 2) > 4) LAMPS.push([x, 39.6, 0]); }   // bords nord et sud
   for (const z of [-30, -20, 14, 26]) { BENCHES.push([-33, z, Math.PI / 2]); BENCHES.push([33.5, z, -Math.PI / 2]); }      // bancs tournés vers la place
   for (const [x, z, ry] of BENCHES) BINS.push([x + (x < 0 ? -.2 : .2), z + 1.6, ry]);
+  LAMPS.push([WALL_X + 6.5, -4.5, 0], [CAR.x - 4.5, CAR.z + 3, 0]);   // éclairent les casseurs du mur et de la voiture
   LAMP_POS.push(...LAMPS.map(([x, z]) => [x, z]));
   DOWN.push([-9, -3.5, .4], [14, -16, 2.1], [-16, -20, -1.2], [WALL_X + 2.5, -11, 1.4], [-10.5, -12, 3]);                   // renversées pendant l'émeute
   const shadowT = tex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(70,66,60,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
@@ -906,7 +907,7 @@ const crowdT = { value: 0 };
 function swayMat(m) {   // pancartes, drapeaux et bras levés se balancent, chacun à son rythme ; petits sautillements
   m.onBeforeCompile = sh => {
     sh.uniforms.uT = crowdT;
-    sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include begin_vertex', `#include begin_vertex
+    sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
   float ph = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3;
   float w = clamp((position.y - 1.3) / .8, 0., 1.);
@@ -1104,7 +1105,7 @@ const NIGHT = { on: false, k: 0 };   // k : fondu 0 (jour) → 1 (nuit)
 const SMOKE_NIGHT = new THREE.Color(.05, .055, .07);
 const MOON = new THREE.Color(.011, .015, .03), NIGHT_FOG = new THREE.Color('#14161d');
 const SRC = [];   // sources de lumière : { p: position dans « world », c: couleur × intensité, r: portée, f: scintillement }
-const NL = 28;
+const NL = 32;
 const nightU = { uNightK: { value: new THREE.Color(1, 1, 1) }, uNightOn: { value: 0 },
   uLP: { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -999, 0, 1)) }, uLC: { value: Array.from({ length: NL }, () => new THREE.Color(0, 0, 0)) } };
 const NPATCHED = new WeakSet();   // (pas userData : il est copié quand un matériau est cloné)
