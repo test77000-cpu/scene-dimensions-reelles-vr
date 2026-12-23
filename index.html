@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0e161e;color:var(--in
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #menu{position:fixed;inset:16px auto 16px 16px;width:min(440px,calc(100% - 32px));overflow:auto;background:var(--panel);border-radius:18px;padding:24px 24px 18px;backdrop-filter:blur(6px)}
 #menu[hidden],#hud[hidden],#joy[hidden]{display:none}
-h1{font:800 40px/1.05 Archivo,system-ui,sans-serif;margin:0 0 10px;letter-spacing:-.01em}
+h1{font:800 40px/1.05 Archivo,system-ui,sans-serif;margin:0 0 4px;letter-spacing:-.01em}
 h1 span{color:var(--acc)}
 .lead{margin:0 0 18px;color:#d6d2c8}
 button{font:600 16px/1.2 Archivo,system-ui,sans-serif;border:0;border-radius:12px;min-height:48px;padding:12px 18px;cursor:pointer;color:var(--ink);background:#2a3a48;width:100%}
@@ -33,6 +33,7 @@ li{margin:4px 0}
 .set output{font-variant-numeric:tabular-nums;color:var(--acc)}
 .set.chk{display:flex;gap:10px}.set.chk input{width:22px;flex:none;grid-column:auto}
 .small{font-size:13px;color:#a9b3bb}
+#ver{margin:0 0 14px;color:var(--acc);font-weight:600}
 #hud .bar{position:fixed;top:12px;right:12px;display:flex;gap:8px}
 .seg{display:flex;gap:8px;margin-top:10px}.seg button{flex:1}.seg button[aria-pressed=true]{background:var(--acc);color:#1b1408}
 #hud .bar button{width:auto;min-height:44px;background:var(--panel)}
@@ -50,6 +51,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la caserne…</p>
 <main id="menu">
   <h1>Caserne <span>Augereau</span> VR</h1>
+  <p class="small" id="ver">Version 2.2 — 23 décembre 2026</p>
   <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte, avec une manifestation sur la place face à un barrage de gendarmes mobiles. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -77,7 +79,6 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
-  <p class="small" id="ver">Version 2.1 — 23 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
