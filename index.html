@@ -34,8 +34,9 @@ li{margin:4px 0}
 .set.chk{display:flex;gap:10px}.set.chk input{width:22px;flex:none;grid-column:auto}
 .small{font-size:13px;color:#a9b3bb}
 #hud .bar{position:fixed;top:12px;right:12px;display:flex;gap:8px}
+.seg{display:flex;gap:8px;margin-top:10px}.seg button{flex:1}.seg button[aria-pressed=true]{background:var(--acc);color:#1b1408}
 #hud .bar button{width:auto;min-height:44px;background:var(--panel)}
-#help{position:fixed;left:12px;top:12px;margin:0;padding:8px 12px;background:var(--panel);border-radius:10px;font-size:14px;max-width:calc(100% - 140px)}
+#help{position:fixed;left:12px;top:12px;margin:0;padding:8px 12px;background:var(--panel);border-radius:10px;font-size:14px;max-width:calc(100% - 250px)}
 #joy{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.3);pointer-events:none}
 #joy i{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(242,179,61,.85)}
 #load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:600 18px Archivo,sans-serif}
@@ -53,6 +54,7 @@ li{margin:4px 0}
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
   <button id="pv">Aperçu à l'écran</button>
+  <div class="seg" role="group" aria-label="Moment de la journée"><button data-dn="jour" aria-pressed="true">☀ Jour</button><button data-dn="nuit" aria-pressed="false">☾ Nuit</button></div>
   <p class="warn"><b>Sécurité.</b> Dans le casque, vous ne voyez plus le monde réel. Marchez sur un terrain plat et dégagé, avec une personne qui vous accompagne. La petite vidéo en haut à droite montre ce que voit la caméra du téléphone.</p>
   <details open><summary>Comment jouer</summary>
     <ol>
@@ -65,6 +67,7 @@ li{margin:4px 0}
       <li>Le bâtiment est, au nord-est de la statue, se traverse par un porche de 5 m de large et 3 m de haut.</li>
       <li><b>La manifestation</b> : au départ, retournez-vous. Les manifestants occupent le nord de la place, face au barrage de gendarmes mobiles ; certains lèvent les bras, d'autres jettent des pierres sur les boucliers. À l'ouest de la foule, un groupe casse une voiture ; plus à l'ouest, d'autres attaquent le bâtiment B à coups de pioche et de pied.</li>
       <li><b>Caler la scène sur la vraie caserne</b> : regardez vers vos pieds, un panneau apparaît ; visez « Calage par la caméra » du regard et touchez l'écran. L'image de la caméra s'affiche en grand, avec les arêtes des bâtiments virtuels en jaune par-dessus. Relevez la tête, comparez avec les vrais bâtiments, puis corrigez depuis le panneau : tourner de 0,5°, décaler la scène de 20 cm (↑ = vers l'avant de votre regard), échelle ± 1 % (gardée pour la prochaine fois). Restez immobile pendant le calage. « Terminer le calage » pour revenir à la scène.</li>
+      <li><b>Jour ou nuit</b> : choisissez avant d'entrer (boutons ☀ Jour / ☾ Nuit). Dans le casque, regardez vers vos pieds et visez « Passer en nuit » ; à l'écran, bouton en haut à droite ou touche N. La nuit, les lampadaires sont allumés, la voiture en feu et les fumigènes éclairent la foule, les gyrophares des fourgons clignotent.</li>
       <li>Bouton Retour d'Android pour quitter.</li>
     </ol>
   </details>
@@ -74,11 +77,11 @@ li{margin:4px 0}
     <button id="reset">Réglages par défaut</button>
   </details>
   <p class="small">Plan relevé sur vue satellite : dimensions à ± 10 %.</p>
-  <p class="small" id="ver">Version 1.9 — 20 décembre 2026</p>
+  <p class="small" id="ver">Version 2.0 — 23 décembre 2026</p>
 </main>
 <div id="hud" hidden>
   <p id="help"></p>
-  <div class="bar"><button id="back">Menu</button></div>
+  <div class="bar"><button id="dnHud">☾ Nuit</button><button id="back">Menu</button></div>
   <div id="joy" hidden><i></i></div>
 </div>
 
@@ -676,6 +679,7 @@ function riotUpdate(dt) {
   debIM.instanceMatrix.needsUpdate = true;
 }
 
+const LAMP_POS = [];   // lanternes des lampadaires (éclairage de nuit)
 /* ---------- Mobilier urbain (Blender, furniture.json) : lampadaires, bancs, poubelles, poubelles renversées ---------- */
 // Placé hors des maillages fusionnés et avec son propre tirage aléatoire : les cartes d'éclairage restent valables.
 {
@@ -685,6 +689,7 @@ function riotUpdate(dt) {
   for (let x = -24; x <= 26; x += 12.5) { LAMPS.push([x, -40.9, 0]); if (Math.abs(x - 2) > 4) LAMPS.push([x, 39.6, 0]); }   // bords nord et sud
   for (const z of [-30, -20, 14, 26]) { BENCHES.push([-33, z, Math.PI / 2]); BENCHES.push([33.5, z, -Math.PI / 2]); }      // bancs tournés vers la place
   for (const [x, z, ry] of BENCHES) BINS.push([x + (x < 0 ? -.2 : .2), z + 1.6, ry]);
+  LAMP_POS.push(...LAMPS.map(([x, z]) => [x, z]));
   DOWN.push([-9, -3.5, .4], [14, -16, 2.1], [-16, -20, -1.2], [WALL_X + 2.5, -11, 1.4], [-10.5, -12, 3]);                   // renversées pendant l'émeute
   const shadowT = tex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(70,66,60,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
   const shM = new THREE.MeshBasicMaterial({ map: shadowT, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, polygonOffset: true, polygonOffsetFactor: -8 });
@@ -773,6 +778,7 @@ function paintDecal(geos, map, color) {   // peinture routière : matériau écl
 
 /* ---------- Fumées et feu : gaz lacrymogène, fumigènes, voiture en feu, poussière (bouffées rendues dans Blender : tex/smoke.png) ---------- */
 const smokeT = new THREE.TextureLoader().load('tex/smoke.png', t => { t.colorSpace = THREE.SRGBColorSpace; });
+const SMOKE_TINT = { value: new THREE.Color(1, 1, 1) };   // fumées assombries la nuit
 function particleSystem(N, additive) {
   const base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
   g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('uv', base.attributes.uv);
@@ -781,15 +787,15 @@ function particleSystem(N, additive) {
   for (const a of [aP, aC, aR]) a.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('iP', aP); g.setAttribute('iC', aC); g.setAttribute('iR', aR); g.instanceCount = 0;
   const m = new THREE.ShaderMaterial({
-    uniforms: { map: { value: smokeT } }, transparent: true, depthWrite: false,
+    uniforms: { map: { value: smokeT }, tint: SMOKE_TINT }, transparent: true, depthWrite: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     vertexShader: `attribute vec4 iP, iC; attribute vec2 iR; varying vec2 vUv; varying vec4 vC;
       void main() { vec4 mv = modelViewMatrix * vec4(iP.xyz, 1.); float c = cos(iR.x), s = sin(iR.x);
         mv.xy += mat2(c, s, -s, c) * position.xy * iP.w; gl_Position = projectionMatrix * mv;
         vUv = (uv + vec2(mod(iR.y, 2.), floor(iR.y / 2.))) * .5; vC = iC; }`,
-    fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec4 vC;
+    fragmentShader: `uniform sampler2D map; uniform vec3 tint; varying vec2 vUv; varying vec4 vC;
       void main() { vec4 t = texture2D(map, vUv); float a = t.a * vC.a; if (a < .004) discard;
-        ${additive ? 'gl_FragColor = vec4(vC.rgb * a * 1.6, a);' : 'gl_FragColor = vec4(vC.rgb * mix(vec3(.72), vec3(1.15), t.r), a);'}
+        ${additive ? 'gl_FragColor = vec4(vC.rgb * a * 1.6, a);' : 'gl_FragColor = vec4(vC.rgb * tint * mix(vec3(.72), vec3(1.15), t.r), a);'}
         #include <colorspace_fragment>
       }`,
   });
@@ -1071,18 +1077,111 @@ const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.position.set(-40, 70,
 const sky = new THREE.Mesh(new THREE.SphereGeometry(480, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   // ciel physique et nuages rendus par Blender (sky.jpg, panorama équirectangulaire) ; dégradé en attendant l'image
-  uniforms: { top: { value: new THREE.Color('#3f78c4') }, hor: { value: HORIZON.clone() }, pano: { value: null }, has: { value: 0 } },
+  uniforms: { top: { value: new THREE.Color('#3f78c4') }, hor: { value: HORIZON.clone() }, pano: { value: null }, has: { value: 0 }, night: { value: 0 } },
   vertexShader: 'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform vec3 top,hor;uniform sampler2D pano;uniform float has;varying vec3 vP;
+  fragmentShader: `uniform vec3 top,hor;uniform sampler2D pano;uniform float has,night;varying vec3 vP;
 void main(){
   vec3 d=normalize(vP);float h=max(d.y,0.);vec3 c=mix(hor,top,pow(h,.55));
   if(has>.5){vec2 uv=vec2(.5-atan(-d.z,d.x)/6.2831853,.5+asin(clamp(max(d.y,.004),-1.,1.))/3.1415927);c=texture2D(pano,uv).rgb;}
+  if(night>0.){ // nuit : dégradé bleu nuit, lueur orangée de la ville à l'horizon, étoiles, lune
+    vec3 n=mix(vec3(.05,.042,.045),vec3(.003,.006,.02),pow(h,.3));
+    vec3 q=floor(d*320.);float r=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);
+    n+=vec3(.9,.92,1.)*step(.9965,r)*smoothstep(.04,.3,d.y)*(.25+.75*fract(r*91.7));
+    float m=dot(d,normalize(vec3(-.45,.42,.62)));n+=vec3(.95,.93,.85)*smoothstep(.99965,.9998,m)+vec3(.12,.13,.17)*pow(max(m,0.),300.);
+    c=mix(c,n,night);}
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`,
 }));
 sky.renderOrder = -1; scene.add(sky);
 new THREE.TextureLoader().load('sky.jpg', t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; sky.material.uniforms.pano.value = t; sky.material.uniforms.has.value = 1; });
+
+/* ---------- Jour / nuit ---------- */
+// La nuit, chaque matériau de la scène (y compris ceux en éclairage précalculé) passe par la même retouche de shader :
+// la lumière du jour est remplacée par un clair de lune bleuté, puis on ajoute la lumière des sources proches
+// (lanternes des lampadaires, voiture en feu, fumigènes, gyrophares), calculée au pixel près selon la distance.
+const NIGHT = { on: false, k: 0 };   // k : fondu 0 (jour) → 1 (nuit)
+const SMOKE_NIGHT = new THREE.Color(.05, .055, .07);
+const MOON = new THREE.Color(.011, .015, .03), NIGHT_FOG = new THREE.Color('#14161d');
+const SRC = [];   // sources de lumière : { p: position dans « world », c: couleur × intensité, r: portée, f: scintillement }
+const NL = 28;
+const nightU = { uNightK: { value: new THREE.Color(1, 1, 1) }, uNightOn: { value: 0 },
+  uLP: { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -999, 0, 1)) }, uLC: { value: Array.from({ length: NL }, () => new THREE.Color(0, 0, 0)) } };
+const NPATCHED = new WeakSet();   // (pas userData : il est copié quand un matériau est cloné)
+function nightPatch(m) {
+  if (m.blending === THREE.CustomBlending && m.blendSrc === THREE.DstColorFactor) return;   // traces multipliées : elles assombrissent déjà ce qui est dessous
+  if (NPATCHED.has(m) || m.userData.noNight || !(m.isMeshBasicMaterial || m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return;
+  NPATCHED.add(m);
+  const prev = m.onBeforeCompile, hadPrev = prev !== THREE.Material.prototype.onBeforeCompile, pk = m.customProgramCacheKey;
+  const prevKey = !hadPrev ? '' : pk !== THREE.Material.prototype.customProgramCacheKey ? pk.call(m) : prev.toString();
+  m.onBeforeCompile = (sh, r) => {
+    if (hadPrev) prev.call(m, sh, r);
+    if (!sh.fragmentShader.includes('#include <opaque_fragment>') || !sh.vertexShader.includes('#include <project_vertex>')) return;
+    Object.assign(sh.uniforms, nightU);
+    sh.vertexShader = 'varying vec3 vNW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  { vec4 nw = vec4(transformed, 1.);
+  #ifdef USE_INSTANCING
+    nw = instanceMatrix * nw;
+  #endif
+    vNW = (modelMatrix * nw).xyz; }`);
+    sh.fragmentShader = `varying vec3 vNW; uniform vec3 uNightK; uniform float uNightOn; uniform vec4 uLP[${NL}]; uniform vec3 uLC[${NL}];\n` + sh.fragmentShader.replace('#include <opaque_fragment>', `
+  if (uNightOn > .5) { vec3 nl = vec3(0.);
+    for (int i = 0; i < ${NL}; i++) { vec3 d = vNW - uLP[i].xyz; float d2 = dot(d, d), R = uLP[i].w, f = clamp(1. - d2 / (R * R), 0., 1.); nl += uLC[i] * (f * f * f / (1. + d2 * .2)); }
+    outgoingLight = min(outgoingLight, vec3(1.)) * uNightK + diffuseColor.rgb * nl; }   // le plein soleil précalculé dépasse 1 : plafonné avant la lune
+  #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'night|' + prevKey;
+  m.needsUpdate = true;
+}
+const nightPatchAll = () => scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) nightPatch(m); });
+// halos des lanternes et des gyrophares (additifs, visibles seulement la nuit)
+const haloT = tex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.12, 'rgba(255,255,255,.75)'); gr.addColorStop(.4, 'rgba(255,255,255,.16)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
+const halos = new THREE.Group(); halos.visible = false; world.add(halos);
+const haloMat = c => { const m = new THREE.SpriteMaterial({ map: haloT, color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }); m.userData.noNight = true; return m; };
+const lampHalo = haloMat(0xffc98a);
+for (const [x, z] of LAMP_POS) {
+  const h = new THREE.Sprite(lampHalo); h.position.set(x, 4.3, z); h.scale.setScalar(1.7); h.renderOrder = 5; halos.add(h);
+  SRC.push({ p: new V3(x, 4.25, z), c: new THREE.Color(1, .74, .44).multiplyScalar(2.3), r: 17 });
+}
+const fireSrc = { p: new V3(), c: new THREE.Color(1, .5, .18), base: 3.2, r: 15, f: 1, riot: true }; SRC.push(fireSrc);
+for (const [x, z] of FLARES) SRC.push({ p: new V3(x, 2.1, z), c: new THREE.Color(1, .16, .1), base: 2.2, r: 11, f: 2, riot: true });
+const GYRO = [];
+for (const [x, ph] of [[-13.5, 0], [17.5, .5]]) {
+  const s = { p: new V3(x, 2.4, 15.5), c: new THREE.Color(.18, .32, 1), base: 2.6, r: 12, ph, riot: true }; SRC.push(s);
+  const h = new THREE.Sprite(haloMat(0x4d7dff)); h.position.set(x, 2.35, 15.5); h.scale.setScalar(1.3); h.renderOrder = 5; halos.add(h); GYRO.push([s, h]);
+}
+const DAY_FOG = scene.fog.color.clone(), _nk = new THREE.Color(1, 1, 1);
+let nightScan = 0;
+function setNight(on, instant) {
+  NIGHT.on = on; if (instant) NIGHT.k = on ? 1 : 0;
+  try { localStorage.setItem('augereau-vr-night', on ? '1' : '0'); } catch (e) {}
+  if (on) nightPatchAll();
+  for (const b of document.querySelectorAll('[data-dn]')) b.setAttribute('aria-pressed', String((b.dataset.dn === 'nuit') === on));
+  const hb = document.getElementById('dnHud'); if (hb) hb.textContent = on ? '☀ Jour' : '☾ Nuit';
+}
+function nightUpdate(dt, t) {
+  NIGHT.k += Math.sign((NIGHT.on ? 1 : 0) - NIGHT.k) * Math.min(Math.abs((NIGHT.on ? 1 : 0) - NIGHT.k), dt / 1.2);
+  const k = NIGHT.k;
+  nightU.uNightOn.value = k > 0 ? 1 : 0; sky.material.uniforms.night.value = k; halos.visible = k > 0;
+  nightU.uNightK.value.copy(_nk.setRGB(1, 1, 1).lerp(MOON, k));
+  scene.fog.color.copy(DAY_FOG).lerp(NIGHT_FOG, k); SMOKE_TINT.value.setRGB(1, 1, 1).lerp(SMOKE_NIGHT, k);
+  lampHalo.opacity = k;
+  if (k <= 0) return;
+  if ((nightScan -= dt) < 0) { nightScan = 1; nightPatchAll(); }   // matériaux arrivés depuis (modèles, éclairage précalculé)
+  world.updateMatrixWorld(); car.localToWorld(fireSrc.p.copy(fireAt)); world.worldToLocal(fireSrc.p); fireSrc.p.y += .6;
+  SRC.forEach((s, i) => {
+    if (i >= NL) return;
+    let a = k;
+    if (s.riot && !riot.visible) a = 0;
+    if (s.f === 1) a *= .75 + .25 * Math.sin(t * 13) * Math.sin(t * 7.3 + 1) + .1 * Math.sin(t * 31);
+    if (s.f === 2) a *= .8 + .2 * Math.sin(t * 23 + s.p.x);
+    if (s.ph !== undefined) { const on = Math.max(0, Math.sin((t * 2.2 + s.ph) * Math.PI * 2)); a *= on; }
+    const w = world.localToWorld(_fx.copy(s.p)), sc = world.scale.x;
+    nightU.uLP.value[i].set(w.x, w.y, w.z, s.r * sc);
+    nightU.uLC.value[i].copy(s.c).multiplyScalar(a * (s.base || 1));
+  });
+  for (const [s, h] of GYRO) h.material.opacity = k * Math.max(0, Math.sin((t * 2.2 + s.ph) * Math.PI * 2)) * (riot.visible ? 1 : 0);
+}
 
 /* ---------- Pipeline stéréo + petite vidéo de la caméra (comme Quartier VR) ---------- */
 const eyeRT = new THREE.WebGLRenderTarget(2, 2, { samples: 2, colorSpace: THREE.SRGBColorSpace });
@@ -1284,6 +1383,7 @@ mkBtn('Scène ← 20 cm', -BX, -.115, BW, () => nudge(0, -.2, 0, 1));
 mkBtn('Scène → 20 cm', BX, -.115, BW, () => nudge(0, .2, 0, 1));
 mkBtn('Échelle − 1 %', -BX, -.185, BW, () => nudge(0, 0, 0, 1 / 1.01));
 mkBtn('Échelle + 1 %', BX, -.185, BW, () => nudge(0, 0, 0, 1.01));
+mkBtn(() => NIGHT.on ? '☀ Passer en jour' : '☾ Passer en nuit', 0, -.255, PW, () => setNight(!NIGHT.on));
 function renderUI(c) { if (!panel.visible) return; const ac = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(uiScene, c); renderer.autoClear = ac; }
 // corrections, toujours autour de vous : rotation (degrés), décalage (m) selon votre regard horizontal (↑ = vers l'avant, → = vers la droite), échelle horizontale
 const _nh = new V3(), _nv = new V3(), UPV = new V3(0, 1, 0);
@@ -1345,7 +1445,7 @@ function updatePreview(dt) {
   ctl.pos.y = S.eye;
   cam.position.copy(ctl.pos); cam.rotation.set(ctl.pitch, ctl.yaw, 0);
 }
-addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if (e.code === 'KeyC') { calOn = !calOn; drawStatus(); } if (e.code === 'KeyR') { ctl.pos.set(START.x, S.eye, START.z); ctl.yaw = START.yaw; ctl.pitch = 0; } } });
+addEventListener('keydown', e => { if (mode === 'preview') { ctl.keys[e.code] = true; if (e.code === 'KeyC') { calOn = !calOn; drawStatus(); } if (e.code === 'KeyN') setNight(!NIGHT.on); if (e.code === 'KeyR') { ctl.pos.set(START.x, S.eye, START.z); ctl.yaw = START.yaw; ctl.pitch = 0; } } });
 addEventListener('keyup', e => { ctl.keys[e.code] = false; });
 const ptrs = new Map();
 canvas.addEventListener('pointerdown', e => {
@@ -1372,7 +1472,7 @@ $('#pv').addEventListener('click', () => {
   ctl.pos.set(START.x, S.eye, START.z); ctl.yaw = START.yaw; ctl.pitch = 0;
   const touch = matchMedia('(pointer:coarse)').matches;
   $('#joy').hidden = !touch; $('#joy').style.top = ''; $('#joy').style.left = ''; $('#joy').style.bottom = '';
-  $('#help').textContent = touch ? 'Pouce gauche : marcher · glisser à droite : regarder.' : 'ZQSD / WASD ou flèches : marcher · Maj : courir · glisser la souris : regarder · R : retour devant la statue · C : calage · regarder en bas : panneau de calage (clic sur un bouton).';
+  $('#help').textContent = touch ? 'Pouce gauche : marcher · glisser à droite : regarder.' : 'ZQSD / WASD ou flèches : marcher · Maj : courir · glisser la souris : regarder · R : retour devant la statue · N : jour / nuit · C : calage · regarder en bas : panneau de calage (clic sur un bouton).';
 });
 
 // --- VR (WebXR « immersive-ar » : suivi 6DoF par la caméra) ---
@@ -1424,6 +1524,9 @@ async function startXR() {
   } catch (err) { $('#xrmsg').textContent = 'Impossible de démarrer : ' + (err && err.message ? err.message : err); }
 }
 $('#go').addEventListener('click', startXR);
+for (const b of document.querySelectorAll('[data-dn]')) b.addEventListener('click', () => setNight(b.dataset.dn === 'nuit'));
+$('#dnHud').addEventListener('click', e => { setNight(!NIGHT.on); e.currentTarget.blur(); });
+{ const q = location.search; let n = false; try { n = localStorage.getItem('augereau-vr-night') === '1'; } catch (e) {} if (/[?&]nuit\b/.test(q)) n = true; if (/[?&]jour\b/.test(q)) n = false; setNight(n, true); }
 function xrFrame(frame, dt) {
   const xrRT = renderer.getRenderTarget();
   if (!xrRT) return;
@@ -1497,7 +1600,7 @@ const _sz = new THREE.Vector2();
 renderer.setAnimationLoop((t, frame) => {
   crowdT.value = t / 1000;
   const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t;
-  riotUpdate(dt);
+  riotUpdate(dt); nightUpdate(dt, t / 1000);
   if (frame) return xrFrame(frame, dt);
   if (mode === 'preview') updatePreview(dt);
   else { const a = t / 1000; cam.position.set(Math.sin(a * .05) * 6, 1.7, 22); cam.rotation.set(.04, Math.sin(a * .07) * .45, 0); }   // vue d'ambiance derrière le menu
@@ -1515,7 +1618,7 @@ renderer.setAnimationLoop((t, frame) => {
   }
 });
 $('#load').remove();
-window.augereau = { LM, merged, ctl, solids, labels, cam, gun, nudge, cal: () => ({ calOn, CAL, scale: S.scale, panel: panel.visible, hover: uiHover && uiHover.userData.label }), showGun: () => { gunSeen = performance.now() + 1e9; } };
+window.augereau = { night: { NIGHT, setNight, patched: m => NPATCHED.has(m), scene }, LM, merged, ctl, solids, labels, cam, gun, nudge, cal: () => ({ calOn, CAL, scale: S.scale, panel: panel.visible, hover: uiHover && uiHover.userData.label }), showGun: () => { gunSeen = performance.now() + 1e9; } };
 
 // Détection du support WebXR
 (async () => {
