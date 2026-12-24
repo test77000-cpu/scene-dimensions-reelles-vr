@@ -51,7 +51,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la caserne…</p>
 <main id="menu">
   <h1>Caserne <span>Augereau</span> VR</h1>
-  <p class="small" id="ver">Version 2.5 — 23 décembre 2026</p>
+  <p class="small" id="ver">Version 2.6 — 24 décembre 2026</p>
   <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte, avec une manifestation sur la place face à un barrage de gendarmes mobiles. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -855,6 +855,140 @@ function fxUpdate(dt) {
 }
 // poussière quand un coup atteint le mur ou la voiture
 function dust(p, warm) { for (let i = 0; i < 3; i++) smoke.emit(_fv.copy(p), { v: new V3((Math.random() - .5) * 1.2, .4 + Math.random() * .5, (Math.random() - .5) * 1.2), life: 1.6 + Math.random(), s0: .25, s1: 1.1 + Math.random() * .6, c: warm ? [.86, .8, .7] : [.7, .7, .7], a: .5, spin: .6, drag: 1.2 }); }
+/* ---------- Agression au porche du bâtiment C ----------
+   Toutes les minutes : un passant arrive du sud le long du bâtiment C et s'arrête près de la sortie ouest du porche, les yeux sur
+   son téléphone ; un groupe de quatre, vêtements sombres et foulards, traverse le porche d'est en ouest, le frappe ; il tombe en arrière,
+   reçoit des coups de pied au sol ; le groupe repart en courant par le porche et la personne reste à terre. Trois passants servent
+   tour à tour : chaque victime reste au sol deux minutes, puis n'est remplacée que lorsqu'on ne la regarde pas. */
+const AMB = { on: false, t: 0, T: 60, n: 0, vics: [], gang: [], vic: null, ph: 'idle', pt: 0 };
+const AMB_SPOTS = [[42.6, .8], [41.7, -5.4], [43.3, 3.6]];
+const AMB_IN = [[84, 9], [76, -2.4], [47, -2.4]], AMB_OUT = [[47, -2.4], [76, -2.4], [84, -13]];
+const _av = new V3(), _aw = new V3();
+function ambActor(rig, clips, mat, body, blobM) {
+  const c = SkeletonUtils.clone(rig), drop = [];
+  c.traverse(o => { if (o.isSkinnedMesh) { if (o.name !== body + '_body') drop.push(o); else { o.material = mat; o.frustumCulled = false; } } });
+  for (const o of drop) o.parent.remove(o);
+  c.rotation.order = 'YXZ'; c.visible = false; riot.add(c);
+  const mixer = new THREE.AnimationMixer(c), acts = {};
+  for (const k of ['walk', 'run', 'idle', 'guard', 'punch', 'kickg', 'fall', 'lie', 'fist']) if (clips[k]) acts[k] = mixer.clipAction(clips[k]);
+  if (acts.fall) { acts.fall.setLoop(THREE.LoopOnce); acts.fall.clampWhenFinished = true; }
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobM); blob.renderOrder = 1; blob.visible = false; riot.add(blob);
+  return { c, mixer, acts, cur: null, x: 0, z: 0, ry: 0, tilt: 0, path: [], st: 'away', tt: 0, blob, slot: null };
+}
+function ambClip(A, k, ts = 1, fade = .25) {
+  if (A.cur === k) { A.acts[k].timeScale = ts; return; }
+  const a = A.acts[k]; if (!a) return;
+  a.reset(); a.timeScale = ts; a.setEffectiveWeight(1); a.fadeIn(A.cur ? fade : 0).play(); a.time = k === 'fall' ? 0 : Math.random() * a.getClip().duration;
+  if (A.cur) A.acts[A.cur].fadeOut(fade);
+  A.cur = k;
+}
+function ambTurn(A, ry, dt, k = 6) { let d = ry - A.ry; d = Math.atan2(Math.sin(d), Math.cos(d)); A.ry += d * Math.min(1, dt * k); }
+function ambFace(A, x, z, dt) { ambTurn(A, Math.atan2(x - A.x, z - A.z), dt); }
+// avance vers le prochain point du chemin ; renvoie true une fois au bout
+function ambWalk(A, dt, v) {
+  if (!A.path.length) return true;
+  const [x, z] = A.path[0], dx = x - A.x, dz = z - A.z, d = Math.hypot(dx, dz);
+  if (d < .12) { A.path.shift(); return !A.path.length; }
+  const s = Math.min(d, v * dt); A.x += dx / d * s; A.z += dz / d * s;
+  ambTurn(A, Math.atan2(dx, dz), dt, 8); return false;
+}
+function ambPlace(A) {
+  A.c.position.set(A.x, .12 * Math.min(1, -A.tilt / (Math.PI / 2)), A.z); A.c.rotation.set(A.tilt, A.ry, 0);
+  const k = Math.min(1, -A.tilt / (Math.PI / 2)), sx = Math.sin(A.ry), sz = Math.cos(A.ry);   // ombre : ronde debout, allongée au sol
+  A.blob.visible = A.c.visible; A.blob.position.set(A.x - sx * .85 * k + .12, .016, A.z - sz * .85 * k - .08);
+  A.blob.rotation.y = A.ry; A.blob.scale.set(.9, 1, .75 + 1.3 * k);
+}
+// la victime d'avant-hier est-elle sous les yeux ? (on ne la fait pas disparaître devant le joueur)
+function ambSeen(A) {
+  const e = renderer.xr.isPresenting ? renderer.xr.getCamera() : cam;
+  e.getWorldPosition(_av); e.getWorldDirection(_aw).add(_av); world.worldToLocal(_av); world.worldToLocal(_aw); _aw.sub(_av);
+  const dx = A.x - _av.x, dz = A.z - _av.z, d = Math.hypot(dx, dz);
+  return d < 45 && (dx * _aw.x + dz * _aw.z) / (d * Math.hypot(_aw.x, _aw.z) + 1e-6) > .5;
+}
+function ambushInit(rig, clips, mat, blobM) {
+  if (!clips.walk) return;
+  for (const b of ['K1', 'K4', 'K2']) AMB.vics.push(ambActor(rig, clips, mat, b, blobM));
+  for (const b of ['A10', 'A11', 'A12', 'A13']) AMB.gang.push(ambActor(rig, clips, mat, b, blobM));
+  AMB.on = true; AMB.t = AMB.T - 1;   // premier passant tout de suite ; agression au bout de 40 s environ
+}
+function ambushUpdate(dt) {
+  if (!AMB.on || !dt) return;
+  dt = Math.min(dt, .1); AMB.t += dt;
+  // début de cycle : le passant suivant (s'il n'est pas sous les yeux du joueur)
+  if (AMB.t >= AMB.T) {
+    const V = AMB.vics[AMB.n % AMB.vics.length];
+    if (!(V.st === 'down' && V.c.visible && ambSeen(V))) {
+      AMB.t = 0; AMB.n++; AMB.vic = V; const [sx, sz] = AMB_SPOTS[AMB.n % AMB_SPOTS.length];
+      Object.assign(V, { x: 50.5, z: 41, ry: -Math.PI / 2, tilt: 0, st: 'walk', path: [[44.6, 38.6], [44.6, sz + 2], [sx, sz]] });
+      V.c.visible = true; ambClip(V, 'walk', 1, 0);
+      AMB.ph = 'wait';
+    } else AMB.t = AMB.T;
+  }
+  const V = AMB.vic;
+  // le groupe part de derrière le bâtiment, à l'est
+  if (AMB.ph === 'wait' && AMB.t > 25 && V && (V.st === 'walk' || V.st === 'idle')) {
+    AMB.gang.forEach((G, i) => {
+      const ox = (i >> 1) * 1.1 + (i & 1) * .3, oz = ((i & 1) ? .55 : -.55);
+      Object.assign(G, { x: AMB_IN[0][0] + ox, z: AMB_IN[0][1] + oz, ry: -Math.PI / 2, tilt: 0, st: 'in', tt: 0, path: AMB_IN.map(([x, z]) => [x + ox, z + oz]) });
+      G.c.visible = true; ambClip(G, 'walk', 1.45, 0);
+    });
+    AMB.ph = 'in'; AMB.pt = 0;
+  }
+  AMB.pt += dt;
+  const gc = _av.set(0, 0, 0); let ng = 0;
+  for (const G of AMB.gang) if (G.c.visible) { gc.x += G.x; gc.z += G.z; ng++; }
+  if (ng) { gc.x /= ng; gc.z /= ng; }
+  // ---- victime ----
+  for (const A of AMB.vics) {
+    if (!A.c.visible) continue;
+    if (A.st === 'walk') { if (ambWalk(A, dt, 1.5)) { A.st = 'idle'; ambClip(A, 'idle'); } }
+    else if (A.st === 'idle') ambTurn(A, -Math.PI / 2 - .5, dt, 2);
+    if (A === V && (A.st === 'walk' || A.st === 'idle') && ng && Math.hypot(gc.x - A.x, gc.z - A.z) < 6.5) { A.st = 'guard'; A.path = []; ambClip(A, 'guard', 1, .2); }
+    if (A.st === 'guard' && ng) ambFace(A, gc.x, gc.z, dt);
+    if (A.st === 'fall') {
+      A.tt += dt; const u = Math.min(1, Math.max(0, (A.tt - .12) / .8));
+      A.tilt = -Math.PI / 2 * u * u;
+      if (u >= 1) { A.st = 'down'; ambClip(A, 'lie', 1, .5); }
+    }
+    A.mixer.update(dt); ambPlace(A);
+  }
+  // ---- groupe ----
+  if (V && AMB.gang.some(G => G.c.visible)) {
+    const fx = Math.sin(V.ry), fz = Math.cos(V.ry), lx = fz, lz = -fx;   // devant la victime, et sur son côté
+    const slots = V.st === 'fall' || V.st === 'down'
+      ? [[-.85 + .35, .82], [-.85 - .45, .82], [-.85 + .1, -.82], [-.85 - .65, -.82]]      // autour du corps au sol (la tête est derrière les pieds)
+      : [[.78, -.38], [.82, .4], [1.55, -.75], [1.6, .85]];
+    AMB.gang.forEach((G, i) => {
+      if (!G.c.visible) return;
+      const [a, b] = slots[i], sx = V.x + fx * a + lx * b, sz = V.z + fz * a + lz * b;
+      if (G.st === 'in') {
+        if (ambWalk(G, dt, 2.1)) { G.st = 'go'; }
+      } else if (G.st === 'go' || G.st === 'move') {
+        G.path = [[sx, sz]];
+        if (ambWalk(G, dt, G.st === 'go' ? 2.1 : 1.6)) { G.st = 'hit'; G.tt = 0; }
+        else ambClip(G, 'walk', G.st === 'go' ? 1.45 : 1.1);
+      } else if (G.st === 'hit') {
+        const down = V.st === 'fall' || V.st === 'down';
+        ambFace(G, down ? V.x - fx * .85 : V.x, down ? V.z - fz * .85 : V.z, dt);
+        ambClip(G, down ? 'kickg' : i < 2 ? 'punch' : 'fist', down ? .95 + i * .06 : 1, .2);
+        G.tt += dt;
+      } else if (G.st === 'out') {
+        if (ambWalk(G, dt, 3.5)) { G.st = 'away'; G.c.visible = false; }
+        else ambClip(G, 'run', 1, .3);
+      }
+      G.mixer.update(dt); ambPlace(G);
+    });
+    const hitting = AMB.gang.filter(G => G.st === 'hit');
+    if (AMB.ph === 'in' && hitting.length >= 2) { AMB.ph = 'punch'; AMB.pt = 0; }
+    if (AMB.ph === 'punch' && AMB.pt > 2.2 && V.st === 'guard') { V.st = 'fall'; V.tt = 0; ambClip(V, 'fall', 1, .15); AMB.ph = 'fall'; AMB.pt = 0;
+      for (const G of AMB.gang) if (G.st === 'hit' || G.st === 'go') G.st = 'move'; }
+    if (AMB.ph === 'fall' && AMB.pt > 6.5) {
+      AMB.ph = 'out';
+      AMB.gang.forEach((G, i) => { if (!G.c.visible) return; const oz = (i & 1) ? .6 : -.6, ox = (i >> 1) * .9; G.st = 'out'; G.path = AMB_OUT.map(([x, z]) => [x + ox, z + oz]); });
+    }
+    if (AMB.ph === 'out' && AMB.gang.every(G => !G.c.visible)) AMB.ph = 'done';
+  }
+}
 function spawnActors(gltf) {
   const rig = gltf.scene.getObjectByName('RIG'); if (!rig) return;
   const clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));
@@ -877,6 +1011,7 @@ function spawnActors(gltf) {
   ACTORS3.forEach((A, i) => blobs.setMatrixAt(i, new THREE.Matrix4().compose(new V3(A.x + .25, A.y + .015, A.z - .12), new THREE.Quaternion(), new V3(1.1, 1, .8))));
   blobs.renderOrder = 1; riot.add(blobs);
   for (const A of ACTORS3) if (A.slot >= 0) A.slot += 20;
+  ambushInit(rig, clips, new THREE.MeshLambertMaterial({ vertexColors: true, userData: { nightBoost: 2 } }), blobs.material);
 }
 
 /* ---------- Manifestation et barrage de gendarmes mobiles (personnages modélisés dans Blender : people.json, un glTF) ---------- */
@@ -979,7 +1114,7 @@ gltfLoad('people.json', gltf => {
     world.add(im);
   }
   spawnActors(gltf);
-  window.augereau.people = all.length + ACTORS3.length; window.augereau.actors = ACTORS3.length; window.augereau.riot = ACTORS3; window.augereau.stones = stones;
+  window.augereau.people = all.length + ACTORS3.length; window.augereau.actors = ACTORS3.length; window.augereau.riot = ACTORS3; window.augereau.ambush = AMB; window.augereau.ambStep = ambushUpdate; window.augereau.stones = stones;
 }, undefined, e => console.warn('people.json', e));
 
 /* ---------- Gendarmes mobiles détaillés (gendarmes.json, blender/gendarmes.py) ---------- */
@@ -1730,7 +1865,7 @@ const _sz = new THREE.Vector2();
 renderer.setAnimationLoop((t, frame) => {
   crowdT.value = t / 1000;
   const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t;
-  riotUpdate(dt); nightUpdate(dt, t / 1000); gendLOD(dt);
+  riotUpdate(dt); ambushUpdate(dt); nightUpdate(dt, t / 1000); gendLOD(dt);
   if (frame) return xrFrame(frame, dt);
   if (mode === 'preview') updatePreview(dt);
   else { const a = t / 1000; cam.position.set(Math.sin(a * .05) * 6, 1.7, 22); cam.rotation.set(.04, Math.sin(a * .07) * .45, 0); }   // vue d'ambiance derrière le menu

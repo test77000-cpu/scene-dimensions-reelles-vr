@@ -445,23 +445,23 @@ def skin_weights(ob, B, off):
         for (x, n), wi in zip(d, w): groups[n].add([vt.index], wi / sw, 'REPLACE')
 
 TOOL_D = Vector((0, -.5, -.87))
-def actor(idx, tool, off):
+def actor(idx, tool, off, dark=False):
     random.seed(300 + idx)
-    female = tool is None and random.random() < .4
+    female = tool is None and not dark and random.random() < .4
     C = palette(female); C['hands'] = C['skin']
     P = {'arm': ARM['apose'], 'colors': C, 'g': random.uniform(.95, 1.12), 'shw': 1, 'hipw': 1, 'stance': .03, 'knee': 0,
-         'long': random.random() < .7, 'coat': random.random() < .25, 'scarf': tool is not None or random.random() < .3,
-         'vest': random.random() < .2, 'hair': True, 'long_hair': female, 'hat': random.choice([None, 'cap', 'beanie'] if tool is None else ['beanie', 'cap']), 'beard': random.random() < .3, 'zip': random.random() < .4}
+         'long': random.random() < .7, 'coat': random.random() < .25, 'scarf': tool is not None or dark or random.random() < .3,
+         'vest': random.random() < .2, 'hair': True, 'long_hair': female, 'hat': random.choice([None, 'cap', 'beanie'] if tool is None and not dark else ['beanie', 'cap']), 'beard': random.random() < .3, 'zip': random.random() < .4}
     if P['coat']: C['sleeve'] = C['coat']; C['top'] = C['coat'] if not P['vest'] else C['top']
-    if tool: C['scarf'] = lin('#1d1d1d'); C['top'] = C['sleeve'] = lin(random.choice(['#1d1d1d', '#2a2a2e', '#3a3a3e']))   # tenue sombre, foulard
-    name = ('W%d' if tool else 'K%d') % idx
+    if tool or dark: C['scarf'] = lin('#1d1d1d'); C['top'] = C['sleeve'] = lin(random.choice(['#1d1d1d', '#2a2a2e', '#3a3a3e']))   # tenue sombre, foulard
+    name = ('A%d' if dark else 'W%d' if tool else 'K%d') % idx
     body, hands = human(name + '_b', P, off)
     J = {k: v.copy() for k, v in LAST_J.items()}; B = bones_of(J)
     skin_weights(body, B, off)
     parts = [body]
     for hp in head(name, P, off): rigid(hp, 'head'); parts.append(hp)
     o = Vector(off)
-    if P.get('scarf') and tool:   # foulard remonté sur le visage
+    if P.get('scarf') and (tool or dark):   # foulard remonté sur le visage
         f = sphere(name + 'fz', o + Vector((0, -.03, 1.6)), (.085, .085, .06), C['scarf'], 10, 6); rigid(f, 'head'); parts.append(f)
     if tool:
         H = J['haR'] + o
@@ -477,6 +477,7 @@ def actor(idx, tool, off):
 ACTORS = []
 for i in range(6): ACTORS.append(actor(i, None, (i * 2.5, 24, 0)))
 for i, tl in enumerate(['bar', 'bar', 'pick', 'pick']): ACTORS.append(actor(i, tl, ((6 + i) * 2.5, 24, 0)))
+for i in range(4): ACTORS.append(actor(10 + i, None, ((10 + i) * 2.5, 24, 0), dark=True))   # agresseurs venus par le porche
 RIG_BONES = ACTORS[0][1]
 for g, _ in ACTORS: groups.append(g)
 
@@ -539,6 +540,7 @@ for i in range(3): offs['G%d' % i] = Vector((i * 2.5, 8, 0))
 offs['BANNER'] = Vector((0, 16, 0))
 for i in range(6): offs['K%d' % i] = Vector((i * 2.5, 24, 0))
 for i in range(4): offs['W%d' % i] = Vector(((6 + i) * 2.5, 24, 0))
+for i in range(4): offs['A%d' % (10 + i)] = Vector(((10 + i) * 2.5, 24, 0))
 for g in groups:
     for ob in g:
         ob.data.transform(Matrix.Translation(-offs[ob.name.split('_')[0]])); ob.select_set(True)
@@ -576,15 +578,43 @@ CLIPS = {
                  (.45, {'thigh_R': (25, 0, 0), 'shin_R': (70, 0, 0), 'spine': (-5, 0, 0), 'upper_arm_L': (-20, -35, 0), 'upper_arm_R': (20, 35, 0), 'thigh_L': (-5, 0, 0), 'shin_L': (10, 0, 0)}),
                  (.72, {'thigh_R': (-80, 0, 0), 'shin_R': (8, 0, 0), 'foot_R': (-15, 0, 0), 'spine': (-18, 0, 0), 'upper_arm_L': (-30, -45, 0), 'upper_arm_R': (10, 45, 0), 'shin_L': (8, 0, 0)}),
                  (1.0, {'thigh_R': (-30, 0, 0), 'shin_R': (60, 0, 0), 'spine': (-5, 0, 0)})]),
+  # ---- scène de l'agression (porche) ----
+  'walk': (1.0, [(0, {'thigh_L': (-24, 0, 0), 'shin_L': (6, 0, 0), 'thigh_R': (18, 0, 0), 'shin_R': (16, 0, 0), 'upper_arm_L': (18, 12, 0), 'upper_arm_R': (-18, -12, 0), 'forearm_L': (-12, 0, 0), 'forearm_R': (-22, 0, 0), 'spine': (3, 0, 4)}),
+                 (.25, {'thigh_L': (-2, 0, 0), 'shin_L': (6, 0, 0), 'thigh_R': (-14, 0, 0), 'shin_R': (48, 0, 0), 'spine': (3, 0, 0)}),
+                 (.5, {'thigh_R': (-24, 0, 0), 'shin_R': (6, 0, 0), 'thigh_L': (18, 0, 0), 'shin_L': (16, 0, 0), 'upper_arm_R': (18, -12, 0), 'upper_arm_L': (-18, 12, 0), 'forearm_R': (-12, 0, 0), 'forearm_L': (-22, 0, 0), 'spine': (3, 0, -4)}),
+                 (.75, {'thigh_R': (-2, 0, 0), 'shin_R': (6, 0, 0), 'thigh_L': (-14, 0, 0), 'shin_L': (48, 0, 0), 'spine': (3, 0, 0)})]),
+  'run': (.68, [(0, {'thigh_L': (-45, 0, 0), 'shin_L': (25, 0, 0), 'thigh_R': (25, 0, 0), 'shin_R': (35, 0, 0), 'upper_arm_L': (40, 12, 0), 'upper_arm_R': (-50, -12, 0), 'forearm_L': (-70, 0, 0), 'forearm_R': (-85, 0, 0), 'spine': (14, 0, 8)}),
+                (.17, {'thigh_L': (-8, 0, 0), 'shin_L': (15, 0, 0), 'thigh_R': (-30, 0, 0), 'shin_R': (100, 0, 0), 'upper_arm_L': (0, 12, 0), 'upper_arm_R': (0, -12, 0), 'forearm_L': (-80, 0, 0), 'forearm_R': (-80, 0, 0), 'spine': (14, 0, 0)}),
+                (.34, {'thigh_R': (-45, 0, 0), 'shin_R': (25, 0, 0), 'thigh_L': (25, 0, 0), 'shin_L': (35, 0, 0), 'upper_arm_R': (40, -12, 0), 'upper_arm_L': (-50, 12, 0), 'forearm_R': (-70, 0, 0), 'forearm_L': (-85, 0, 0), 'spine': (14, 0, -8)}),
+                (.51, {'thigh_R': (-8, 0, 0), 'shin_R': (15, 0, 0), 'thigh_L': (-30, 0, 0), 'shin_L': (100, 0, 0), 'upper_arm_L': (0, 12, 0), 'upper_arm_R': (0, -12, 0), 'forearm_L': (-80, 0, 0), 'forearm_R': (-80, 0, 0), 'spine': (14, 0, 0)})]),
+  'idle': (3.2, [(0, {'upper_arm_R': (-30, -8, 0), 'forearm_R': (-95, 0, 0), 'upper_arm_L': (-12, 10, 0), 'forearm_L': (-55, 0, 0), 'head': (28, 0, 0), 'spine': (4, 0, 0)}),   # regarde son téléphone
+                 (1.6, {'upper_arm_R': (-33, -8, 0), 'forearm_R': (-98, 0, 0), 'upper_arm_L': (-12, 10, 0), 'forearm_L': (-58, 0, 0), 'head': (24, 0, 8), 'spine': (5, 0, 0)})]),
+  'guard': (.8, [(0, {'upper_arm_L': (-95, 15, 0), 'upper_arm_R': (-95, -15, 0), 'forearm_L': (-110, 0, 0), 'forearm_R': (-110, 0, 0), 'spine': (-8, 0, 0), 'head': (15, 0, 0), 'thigh_L': (-10, 0, 0), 'shin_L': (15, 0, 0)}),
+                 (.4, {'upper_arm_L': (-100, 15, 0), 'upper_arm_R': (-100, -15, 0), 'forearm_L': (-115, 0, 0), 'forearm_R': (-115, 0, 0), 'spine': (-12, 0, 4), 'head': (20, 0, 0), 'thigh_L': (-10, 0, 0), 'shin_L': (15, 0, 0)})]),
+  'punch': (.9, [(0, {'upper_arm_R': (-60, -10, 0), 'forearm_R': (-110, 0, 0), 'upper_arm_L': (-70, 10, 0), 'forearm_L': (-110, 0, 0), 'spine': (8, 0, 0), 'thigh_L': (-15, 0, 0), 'shin_L': (12, 0, 0)}),
+                 (.22, {'upper_arm_R': (-88, -5, 0), 'forearm_R': (-8, 0, 0), 'upper_arm_L': (-60, 10, 0), 'forearm_L': (-115, 0, 0), 'spine': (14, 0, -22), 'thigh_L': (-18, 0, 0), 'shin_L': (12, 0, 0)}),
+                 (.42, {'upper_arm_R': (-60, -10, 0), 'forearm_R': (-110, 0, 0), 'upper_arm_L': (-70, 10, 0), 'forearm_L': (-110, 0, 0), 'spine': (8, 0, 0), 'thigh_L': (-15, 0, 0), 'shin_L': (12, 0, 0)}),
+                 (.64, {'upper_arm_L': (-88, 5, 0), 'forearm_L': (-8, 0, 0), 'upper_arm_R': (-60, -10, 0), 'forearm_R': (-115, 0, 0), 'spine': (14, 0, 22), 'thigh_L': (-18, 0, 0), 'shin_L': (12, 0, 0)})]),
+  'kickg': (1.1, [(0, {'upper_arm_L': (-25, 20, 0), 'upper_arm_R': (-25, -20, 0), 'forearm_L': (-60, 0, 0), 'forearm_R': (-60, 0, 0), 'spine': (10, 0, 0)}),   # coup de pied vers le sol
+                  (.4, {'thigh_R': (30, 0, 0), 'shin_R': (70, 0, 0), 'spine': (4, 0, 0), 'upper_arm_L': (-35, 30, 0), 'upper_arm_R': (10, -25, 0), 'forearm_L': (-50, 0, 0), 'thigh_L': (-6, 0, 0), 'shin_L': (12, 0, 0)}),
+                  (.62, {'thigh_R': (-42, 0, 0), 'shin_R': (12, 0, 0), 'foot_R': (-20, 0, 0), 'spine': (-6, 0, 0), 'upper_arm_L': (-15, 35, 0), 'upper_arm_R': (-30, -30, 0), 'thigh_L': (-6, 0, 0), 'shin_L': (14, 0, 0)}),
+                  (.85, {'thigh_R': (-10, 0, 0), 'shin_R': (30, 0, 0), 'spine': (6, 0, 0)})]),
+  # chute en arrière (le basculement du corps entier est fait dans la page) puis immobile au sol
+  'fall': (1.0, [(0, {'upper_arm_L': (-95, 15, 0), 'upper_arm_R': (-95, -15, 0), 'forearm_L': (-110, 0, 0), 'forearm_R': (-110, 0, 0), 'spine': (-8, 0, 0), 'head': (15, 0, 0)}),
+                 (.3, {'spine': (-15, 0, 6), 'head': (-25, 0, 0), 'upper_arm_L': (-60, -40, 0), 'upper_arm_R': (-70, 40, 0), 'forearm_L': (-30, 0, 0), 'forearm_R': (-30, 0, 0), 'thigh_L': (-30, 0, 0), 'shin_L': (40, 0, 0), 'thigh_R': (-15, 0, 0), 'shin_R': (25, 0, 0)}),
+                 (.7, {'spine': (8, 0, 0), 'head': (20, 0, 0), 'upper_arm_L': (-110, -35, 0), 'upper_arm_R': (-100, 35, 0), 'forearm_L': (-20, 0, 0), 'forearm_R': (-20, 0, 0), 'thigh_L': (-35, 0, 0), 'shin_L': (45, 0, 0), 'thigh_R': (-20, 0, 0), 'shin_R': (20, 0, 0)}),
+                 (1.0, {'upper_arm_L': (-160, -40, 0), 'upper_arm_R': (-150, 45, 0), 'forearm_L': (-25, 0, 0), 'forearm_R': (-15, 0, 0), 'thigh_L': (-30, 0, 0), 'shin_L': (55, 0, 0), 'thigh_R': (-4, 0, 0), 'shin_R': (6, 0, 0), 'head': (0, 0, 35)})], 'once'),
+  'lie': (4.0, [(0, {'upper_arm_L': (-160, -40, 0), 'upper_arm_R': (-150, 45, 0), 'forearm_L': (-25, 0, 0), 'forearm_R': (-15, 0, 0), 'thigh_L': (-30, 0, 0), 'shin_L': (55, 0, 0), 'thigh_R': (-4, 0, 0), 'shin_R': (6, 0, 0), 'head': (0, 0, 35)}),
+                (2.0, {'upper_arm_L': (-160, -40, 0), 'upper_arm_R': (-150, 45, 0), 'forearm_L': (-25, 0, 0), 'forearm_R': (-15, 0, 0), 'thigh_L': (-30, 0, 0), 'shin_L': (55, 0, 0), 'thigh_R': (-4, 0, 0), 'shin_R': (6, 0, 0), 'head': (0, 0, 33), 'spine': (-2, 0, 0)})]),
 }
 sc.render.fps = 30
 rig.animation_data_create()
 for pb in rig.pose.bones: pb.rotation_mode = 'QUATERNION'
 names = [n for n, *_ in RIG_BONES]
-for cname, (length, keys) in CLIPS.items():
+for cname, (length, keys, *once) in CLIPS.items():
     act = bpy.data.actions.new(cname); rig.animation_data.action = act
     prev = {}
-    for t, k in keys + [(length, keys[0][1])]:
+    for t, k in (keys if once else keys + [(length, keys[0][1])]):
         pose = dict(STAND); pose.update(k)
         for n in names:
             D = Euler([R(a) for a in pose.get(n, (0, 0, 0))], 'XYZ').to_quaternion()
