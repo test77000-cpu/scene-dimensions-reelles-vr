@@ -15,6 +15,9 @@ RENDER = args[1] if len(args) > 1 else None
 random.seed(12)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mpfb_lib as ML   # corps et visages MakeHuman (extension MPFB)
+HEAD = Vector((0, -.045, .005))   # le casque, la visière et l'inscription du casque suivent la tête MakeHuman (plus en avant)
 
 def lin(h):
     h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -23,8 +26,10 @@ def lin(h):
 # ---------- matériaux (couleur réelle choisie dans la page ; ici pour le rendu de contrôle) ----------
 MATS = {}
 def mat(name):
-    if name in MATS: return MATS[name]
-    m = bpy.data.materials.new(name); m.use_nodes = True
+    if name in MATS:
+        try: MATS[name].name; return MATS[name]
+        except ReferenceError: pass
+    m = bpy.data.materials.new(name); m.use_nodes = True; m.use_fake_user = True
     nt = m.node_tree; b = nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = .7
     if name == 'body':
         ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'Col'
@@ -527,6 +532,59 @@ def cougar(part, R0, d, up):
     part.add_bm(bm_cyl(B(.93, .015, 0), B(.96, .015, 0), .038, .038, 16), lin('#141414'))
     part.add_bm(bm_box(B(.38, .065, 0), (.012, .04, .045), .004, 1, rot=rot), lin('#121212'))
 
+# ---------- corps MakeHuman (MPFB) en tenue, posé ----------
+G_RACES = [('caucasian', {'caucasian': .9, 'african': .05, 'asian': .05}), ('caucasian', {'caucasian': .8, 'african': .15, 'asian': .05}),
+           ('african', {'caucasian': .1, 'african': .85, 'asian': .05}), ('caucasian', {'caucasian': .9, 'african': .05, 'asian': .05}),
+           ('asian', {'caucasian': .1, 'african': .05, 'asian': .85})]
+GIDX = [0]
+def mpfb_body(P, arms):
+    race, rmix = G_RACES[GIDX[0] % len(G_RACES)]; GIDX[0] += 1
+    skin = '%s_%s_male' % (random.choice(['young', 'young', 'middleage']), race)
+    if skin == 'young_caucasian_male' and random.random() < .5: skin = 'young_caucasian_male2'
+    h, rig, parts = ML.make_human({'gender': 1, 'muscle': .72, 'weight': .55, 'height': .52, 'age': .55, 'race': rmix}, skin, None,
+                                  ['male_casualsuit01', 'shoes03'], 'eyebrow%03d' % random.randint(1, 12), 'eyelashes0%d' % random.randint(1, 4))
+    for o in parts:
+        if 'casualsuit' in o.name: ML.tint(o, (.26, .3, .5))      # tenue bleu nuit
+        elif 'shoes' in o.name: ML.tint(o, (.35, .35, .36))       # rangers
+    ML.normalize_rest(rig, [h] + parts)
+    for s, k in ((1, 'l'), (-1, 'r')):   # appui large, genoux souples
+        ML.aim(rig, 'thigh_' + k, (s * .07, -.05, -1)); ML.aim(rig, 'calf_' + k, (s * .05, .06, -1))
+    bp = lambda n, t=False: (rig.pose.bones[n].tail if t else rig.pose.bones[n].head).copy()
+    hands = {}
+    for s in (1, -1):
+        k = 'l' if s > 0 else 'r'
+        Sx = bp('upperarm_' + k); a = (bp('lowerarm_' + k) - Sx).length; b = (bp('hand_' + k) - bp('lowerarm_' + k)).length
+        W, hint, hdir = arms(s)
+        W2 = Sx + (Vector(W) - Vector((s * .19 * SHW, 0, 1.41))) * ((a + b) / .57)
+        El, Wr = ik(Sx, W2, hint, a, b)
+        ML.aim(rig, 'upperarm_' + k, El - Sx); ML.aim(rig, 'lowerarm_' + k, Wr - El)
+        ML.aim(rig, 'hand_' + k, Vector(hdir) if hdir else (Wr - El))
+        H = (bp('hand_' + k) + bp('middle_01_' + k)) / 2 + (bp('middle_01_' + k) - bp('hand_' + k)) * .25
+        hands[s] = (H, bp('hand_' + k), bp('lowerarm_' + k), Sx)
+    J = {}
+    for s, k, K in ((1, 'l', 'L'), (-1, 'r', 'R')):
+        J['hip' + K], J['kne' + K], J['ank' + K], J['toe' + K] = bp('thigh_' + k), bp('calf_' + k), bp('foot_' + k), bp('ball_' + k, True)
+    J.update({'pel': bp('pelvis'), 'wai': bp('spine_02'), 'che': bp('spine_03')})
+    # gants noirs : faces des mains
+    gm = bpy.data.materials.get('prop_glove')
+    if not gm:
+        gm = ML.prop_mat().copy(); gm.name = 'prop_glove'
+    me = h.data; gi = {g.index for g in h.vertex_groups if g.name.startswith(('hand_', 'thumb', 'index', 'middle', 'ring', 'pinky'))}
+    me.materials.append(gm); mi = len(me.materials) - 1
+    hand_v = {v.index for v in me.vertices if sum(g.weight for g in v.groups if g.group in gi) > .5}
+    ca = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    for poly in me.polygons:
+        if sum(1 for i in poly.vertices if i in hand_v) * 2 > len(poly.vertices):
+            poly.material_index = mi
+            for li in poly.loop_indices: ca.data[li].color = GLOVE
+    meshes = [h] + parts
+    ML.bake_pose(rig, meshes)
+    for o in meshes: ML.clean_parent(o)
+    for o in meshes:
+        for g in list(o.vertex_groups): o.vertex_groups.remove(g)
+    bpy.data.objects.remove(rig, do_unlink=True)
+    return meshes, J, hands
+
 # ---------- personnage complet ----------
 SKINS = ['#f1c9a5', '#e0b08a', '#c68e66', '#b97f58', '#8d5a3b']
 def gendarme(idx, kind, off):
@@ -554,10 +612,12 @@ def gendarme(idx, kind, off):
         grip = R0 + dn * .24 + Vector((0, .03, -.06)); fore = R0 + dn * .55 + Vector((0, .04, -.03))
         arms = lambda s: ((fore.x + .02, fore.y + .05, fore.z), (1, .2, -1), (-.3, -.5, .8)) if s > 0 else ((grip.x, grip.y + .05, grip.z), (-1, .5, -.2), (.3, -.6, .7))
     name = kind; part = Part(name + '_body'); labels = Labels(name + '_label')
-    bm, J, hands = body(P, arms)
-    part.add_bm(bm, None)   # couleurs déjà peintes : on les recopie
-    face(part, P, kind == 'G2')
-    helmet(part, labels, kind == 'G2')
+    body_meshes, J, hands = mpfb_body(P, arms)
+    hp = Part('helm'); hl = Labels('helml')
+    helmet(hp, hl, kind == 'G2')
+    for bmx in (hp.bm, hl.bm): bmesh.ops.translate(bmx, vec=HEAD, verts=bmx.verts)
+    part.add_bm(hp.bm, None); hp.bm = None
+    me = bpy.data.meshes.new('tmpl'); hl.bm.to_mesh(me); hl.bm.free(); labels.bm.from_mesh(me); bpy.data.meshes.remove(me)
     armor(part, labels, J, hands, P)
     extra = []
     if kind in ('G0', 'G1'):
@@ -580,48 +640,38 @@ def gendarme(idx, kind, off):
         cougar(part, hold['R0'], hold['d'], hold['up'])
         for i, z in enumerate((.96, .99)):   # cartouchière de grenades sur la cuisse
             part.add_bm(bm_cyl((-.23, -.08 + i * .07, z - .06), (-.23, -.08 + i * .07, z + .06), .028, .028, 12), lin('#2b3a2b'))
-    body_ob = part.obj(); lab_ob = labels.obj()
-    for o in bpy.context.selected_objects: o.select_set(False)
-    bpy.context.view_layer.objects.active = body_ob; body_ob.select_set(True)
-    dm = body_ob.modifiers.new('Dec', 'DECIMATE'); dm.ratio = float(os.environ.get('DEC', .5)); bpy.ops.object.modifier_apply(modifier='Dec')
-    vis = visor_mesh(name + '_visor', kind == 'G2')
-    out = [body_ob, lab_ob, vis] + extra
+    armor_ob = part.obj(); lab_ob = labels.obj()
+    ML.activate(armor_ob)
+    dm = armor_ob.modifiers.new('Dec', 'DECIMATE'); dm.ratio = float(os.environ.get('DEC', .55)); bpy.ops.object.modifier_apply(modifier='Dec')
+    armor_ob.data.color_attributes['Base'].name = 'Col'
+    armor_ob.data.materials.clear(); armor_ob.data.materials.append(ML.prop_mat())
+    hi = ML.join([armor_ob] + body_meshes, name + '_hi')
+    vis = visor_mesh(name + '_visor', kind == 'G2'); vis.data.transform(Matrix.Translation(HEAD))
+    out = [hi, lab_ob, vis] + extra
     for ob in out: ob.data.transform(Matrix.Translation(Vector(off)))
     return out
 
 KINDS = ['G0', 'G1', 'G2', 'G3', 'G4']
 groups = [gendarme(i, k, (i * 2.2, 0, 0)) for i, k in enumerate(KINDS)]
 
-# ---------- occlusion ambiante (Cycles) ----------
-gm = bpy.data.meshes.new('ground'); gm.from_pydata([(-20, -20, 0), (30, -20, 0), (30, 20, 0), (-20, 20, 0)], [], [(0, 1, 2, 3)])
-ground = link(gm, 'ground')
-sc.world = bpy.data.worlds.new('W'); sc.world.light_settings.distance = .5
-sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 96
-sc.render.bake.target = 'VERTEX_COLORS'
-bodies = [g[0] for g in groups]
-for o in bpy.context.selected_objects: o.select_set(False)
-for ob in bodies:
-    a = ob.data.color_attributes.new('AO', 'FLOAT_COLOR', 'CORNER'); ob.data.color_attributes.active_color = a; ob.select_set(True)
-bpy.context.view_layer.objects.active = bodies[0]
-bpy.ops.object.bake(type='AO')
-for ob in bodies:
-    me = ob.data; base, ao = me.color_attributes['Base'], me.color_attributes['AO']
-    col = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-    for c, b, a in zip(col.data, base.data, ao.data):
-        k = .28 + .72 * a.color[0]
-        c.color = (b.color[0] * k, b.color[1] * k, b.color[2] * k, 1)
-    me.color_attributes.remove(me.color_attributes['Base']); me.color_attributes.remove(me.color_attributes['AO'])
-    me.color_attributes.active_color = me.color_attributes['Col']; me.color_attributes.render_color_index = 0
+# ---------- versions allégées (proche / loin), atlas MakeHuman, couleurs de sommets (teinte × occlusion) ----------
+ATLAS = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'gendarmes_atlas.webp')
+los = []
 for g in groups:
-    for ob in g:
-        if not ob.data.uv_layers: pass
-# version allégée de chaque corps pour les gendarmes éloignés (niveau de détail)
+    hi = g[0]; n = hi.name.split('_')[0]
+    lo = ML.lowpoly(hi, n + '_body', int(os.environ.get('TRIS', 9000))); lo2 = ML.lowpoly(hi, n + '_lo', 2800)
+    los += [lo, lo2]; g[0] = lo; g.append(lo2); hi.hide_render = True
 for g in groups:
-    b = g[0]; lo = b.copy(); lo.data = b.data.copy(); lo.name = b.name.split('_')[0] + '_lo'; sc.collection.objects.link(lo)
-    for o in bpy.context.selected_objects: o.select_set(False)
-    bpy.context.view_layer.objects.active = lo; lo.select_set(True)
-    dm = lo.modifiers.new('Dec', 'DECIMATE'); dm.ratio = .3; bpy.ops.object.modifier_apply(modifier='Dec')
-    g.append(lo)
+    for ob in g[1:]:
+        if ob not in los: ob.hide_render = True
+gmat, rects = ML.build_atlas(los, ATLAS, int(os.environ.get('ATLAS', 1024)))
+ML.vertex_colors(los, 48)
+for lo in los: lo.data.materials.clear(); lo.data.materials.append(gmat)
+for g in groups:
+    for ob in g: ob.hide_render = False
+for o in list(bpy.data.objects):
+    if o.name.endswith('_hi'): bpy.data.objects.remove(o, do_unlink=True)
+ground = ML.box('ground', (5, 0, -.05), (30, 30, .1), ML.lin('#73665a'), 0)
 tris = 0
 for g in groups:
     for ob in g:
@@ -637,9 +687,10 @@ if RENDER:
     else:
         cam.location = (4.4, -6.2, 1.7); cam.rotation_euler = (math.radians(86), 0, 0); cam.data.lens = 32
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.5; sun.rotation_euler = (math.radians(50), 0, math.radians(30)); sc.collection.objects.link(sun)
+    for g in groups:
+        for ob in g:
+            if ob.name.endswith('_lo'): ob.hide_render = True
     sc.world.use_nodes = True; bg = sc.world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (.6, .7, .8, 1)
-    gmat = bpy.data.materials.new('g'); gmat.use_nodes = True; gmat.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.45, .4, .33, 1)
-    ground.data.materials.clear(); ground.data.materials.append(gmat)
     MATS['label'].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.9, .9, .9, 1)
     sc.render.resolution_x, sc.render.resolution_y = int(os.environ.get('W', 1400)), int(os.environ.get('H', 800)); sc.cycles.samples = 48
     sc.render.filepath = RENDER
@@ -650,6 +701,6 @@ for o in bpy.context.selected_objects: o.select_set(False)
 for i, g in enumerate(groups):
     for ob in g:
         ob.data.transform(Matrix.Translation(Vector((-i * 2.2, 0, 0)))); ob.select_set(True)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_vertex_color='ACTIVE',
+bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_vertex_color='ACTIVE', export_image_format='NONE',
                           export_normals=True, export_texcoords=True, export_materials='EXPORT', export_yup=True, export_apply=True)
 print('ok', OUT)

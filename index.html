@@ -51,7 +51,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la caserne…</p>
 <main id="menu">
   <h1>Caserne <span>Augereau</span> VR</h1>
-  <p class="small" id="ver">Version 2.7 — 24 décembre 2026</p>
+  <p class="small" id="ver">Version 2.8 — 24 décembre 2026</p>
   <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte, avec une manifestation sur la place face à un barrage de gendarmes mobiles. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -993,7 +993,7 @@ function ambushUpdate(dt) {
 function spawnActors(gltf) {
   const rig = gltf.scene.getObjectByName('RIG'); if (!rig) return;
   const clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = peopleMat({ userData: { nightBoost: 2 } });
   let s = 515; const r = () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
   let slot = 0;
   for (const [body, clip, x, y, z, ry, role] of ACT) {
@@ -1012,7 +1012,7 @@ function spawnActors(gltf) {
   ACTORS3.forEach((A, i) => blobs.setMatrixAt(i, new THREE.Matrix4().compose(new V3(A.x + .25, A.y + .015, A.z - .12), new THREE.Quaternion(), new V3(1.1, 1, .8))));
   blobs.renderOrder = 1; riot.add(blobs);
   for (const A of ACTORS3) if (A.slot >= 0) A.slot += 20;
-  ambushInit(rig, clips, new THREE.MeshLambertMaterial({ vertexColors: true, userData: { nightBoost: 2 } }), blobs.material);
+  ambushInit(rig, clips, mat, blobs.material);
 }
 
 /* ---------- Manifestation et barrage de gendarmes mobiles (personnages modélisés dans Blender : people.json, un glTF) ---------- */
@@ -1080,10 +1080,14 @@ function crowdTextures() {
   });
   return { sign, shield, banner };
 }
+// atlas des personnages MakeHuman (peaux, vêtements, cheveux ; blender/mpfb_people.py) : couleur × couleur par sommet (teinte et occlusion)
+const PEOPLE_ATLAS = new THREE.TextureLoader().load('people_atlas.webp', t => { t.needsUpdate = true; });
+PEOPLE_ATLAS.flipY = false; PEOPLE_ATLAS.colorSpace = THREE.SRGBColorSpace; PEOPLE_ATLAS.anisotropy = maxAniso;
+const peopleMat = (o = {}) => new THREE.MeshLambertMaterial({ map: PEOPLE_ATLAS, vertexColors: true, alphaTest: .5, ...o });
 gltfLoad('people.json', gltf => {
   const T = crowdTextures();
   const M = {
-    pBody: swayMat(new THREE.MeshLambertMaterial({ vertexColors: true, userData: { nightBoost: 2 } }), .012),
+    pBody: swayMat(peopleMat({ userData: { nightBoost: 2 } }), .012),
     gBody: new THREE.MeshLambertMaterial({ vertexColors: true }),
     sign: swayMat(new THREE.MeshLambertMaterial({ map: T.sign })),
     banner: new THREE.MeshLambertMaterial({ map: T.banner }),
@@ -1096,7 +1100,7 @@ gltfLoad('people.json', gltf => {
   gltf.scene.traverse(o => {
     if (!o.isMesh || o.isSkinnedMesh) return;
     const [v, part] = o.name.split('_'), g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-    const m = part === 'sign' ? M.sign : part === 'visor' ? M.visor : part === 'shield' ? M.shield : part === 'cloth' ? M.banner : v[0] === 'P' ? M.pBody : M.gBody;
+    const m = part === 'sign' ? M.sign : part === 'visor' ? M.visor : part === 'shield' ? M.shield : part === 'cloth' ? M.banner : v[0] === 'P' || v === 'BANNER' ? M.pBody : M.gBody;
     (geos[v] = geos[v] || []).push([g, m]);
   });
   geos.G3 = geos.G0; geos.G4 = geos.G1;   // en attendant les gendarmes détaillés (gendarmes.json)
@@ -1190,7 +1194,8 @@ gltfLoad('gendarmes.json', gltf => {
     return m;
   };
   const M = {
-    body: sway(new THREE.MeshLambertMaterial({ vertexColors: true, userData: { nightBoost: 3.2 } })),
+    body: sway((() => { const t = new THREE.TextureLoader().load('gendarmes_atlas.webp'); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;   // atlas MakeHuman
+      return new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: .5, userData: { nightBoost: 3.2 } }); })()),
     label: sway(new THREE.MeshLambertMaterial({ map: T.labels, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, userData: { nightBoost: 3.2 } })),
     visor: sway(new THREE.MeshLambertMaterial({ color: 0x2c3a48, transparent: true, opacity: .3, depthWrite: false, side: THREE.DoubleSide, envMap: env, combine: THREE.MixOperation, reflectivity: .45 })),
     shield: sway(new THREE.MeshLambertMaterial({ map: T.shield, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMap: env, combine: THREE.MixOperation, reflectivity: .14 })),

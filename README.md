@@ -20,13 +20,32 @@ Le plan a été relevé sur une vue satellite : dimensions à ± 10 %, à corrig
 
 ## Manifestation et gendarmes mobiles
 
-Les personnages (`people.json`, un glTF au format texte) sont modélisés dans Blender par le script `blender/people.py` : douze manifestants différents (pancartes, drapeau, mégaphone, poing levé, gilets jaunes), deux gendarmes mobiles avec bouclier et un officier, et une banderole tenue par deux manifestants. L'ombrage (occlusion ambiante) est calculé par Cycles et enregistré dans les couleurs de sommets. Pour les régénérer :
+Les personnages sont des humains **MakeHuman** générés dans Blender avec l'extension **MPFB 2** : morphologie (sexe, âge, origine, corpulence), peau, yeux, sourcils, cils, cheveux, vêtements et chaussures de la bibliothèque MakeHuman.
+
+- `blender/mpfb_people.py` → `people.json` + `people_atlas.webp` : manifestants, banderole et acteurs animés.
+- `blender/gendarmes.py` → `gendarmes.json` + `gendarmes_atlas.webp` : corps MakeHuman en tenue bleu nuit sous les protections modélisées à la main.
+- `blender/mpfb_lib.py` contient le code commun. Il :
+  - remet chaque humain dans une pose de repos commune ;
+  - transfère les poids vers le squelette de la scène (16 os) ;
+  - réduit les maillages ;
+  - regroupe toutes les textures MakeHuman dans un atlas WebP ;
+  - calcule l'occlusion ambiante dans Cycles, enregistrée dans les couleurs de sommets.
+- `blender/clips.py` contient les animations.
+
+Pour les régénérer :
 
 ```
 pip install bpy        # Blender en module Python (Python 3.13)
-python blender/people.py -- people.glb blender/apercu-personnages.png
-# puis convertir people.glb en people.json (glTF à tampon intégré)
+# extension MPFB 2 (https://github.com/makehumancommunity/mpfb2, src/mpfb) installée dans extensions/user_default/mpfb
+# ressources MakeHuman CC0 : makehuman_system_assets_cc0.zip (files.makehumancommunity.org) dans le dossier de données de MPFB
+python blender/mpfb_people.py -- people.glb
+python blender/gendarmes.py -- gendarmes.glb
+# puis gltfpack (-cc) et conversion du .glb en .json (glTF à tampon intégré) ; les atlas .webp sont écrits à côté du .glb
 ```
+
+Licences :
+- Les ressources MakeHuman (maillage de base, peaux, vêtements, cheveux) sont sous licence CC0.
+- Le code de MPFB (GPL) sert seulement à la génération et n'est pas distribué avec le jeu.
 
 Dans la scène, environ 200 manifestants occupent le nord de la place d'armes, face à une ligne de 36 gendarmes et à deux fourgons ; les pancartes et les bras levés se balancent.
 
