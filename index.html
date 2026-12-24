@@ -51,7 +51,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la caserne…</p>
 <main id="menu">
   <h1>Caserne <span>Augereau</span> VR</h1>
-  <p class="small" id="ver">Version 2.6 — 24 décembre 2026</p>
+  <p class="small" id="ver">Version 2.7 — 24 décembre 2026</p>
   <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte, avec une manifestation sur la place face à un barrage de gendarmes mobiles. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -692,6 +692,7 @@ const LAMP_POS = [];   // lanternes des lampadaires (éclairage de nuit)
   for (const z of [-30, -20, 14, 26]) { BENCHES.push([-33, z, Math.PI / 2]); BENCHES.push([33.5, z, -Math.PI / 2]); }      // bancs tournés vers la place
   for (const [x, z, ry] of BENCHES) BINS.push([x + (x < 0 ? -.2 : .2), z + 1.6, ry]);
   LAMPS.push([WALL_X + 6.5, -4.5, 0], [CAR.x - 4.5, CAR.z + 3, 0]);   // éclairent les casseurs du mur et de la voiture
+  LAMPS.push([40, -2.2, 0], [40.4, 5.4, 0]);   // éclairent la sortie ouest du porche, où les passants se font agresser
   LAMP_POS.push(...LAMPS.map(([x, z]) => [x, z]));
   DOWN.push([-9, -3.5, .4], [14, -16, 2.1], [-16, -20, -1.2], [WALL_X + 2.5, -11, 1.4], [-10.5, -12, 3]);                   // renversées pendant l'émeute
   const shadowT = tex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(70,66,60,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
