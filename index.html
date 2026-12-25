@@ -51,7 +51,7 @@ li{margin:4px 0}
 <p id="load">Chargement de la caserne…</p>
 <main id="menu">
   <h1>Caserne <span>Augereau</span> VR</h1>
-  <p class="small" id="ver">Version 2.8 — 24 décembre 2026</p>
+  <p class="small" id="ver">Version 2.9 — 25 décembre 2026</p>
   <p class="lead">La caserne reconstituée d'après la vue satellite, à l'échelle : la place d'armes et son monument, les six bâtiments, les jardins, les parkings et le mur d'enceinte, avec une manifestation sur la place face à un barrage de gendarmes mobiles. Vous démarrez devant la statue de la place d'armes, face à elle.</p>
   <button id="go" class="primary" disabled>Entrer en VR</button>
   <p id="xrmsg" class="msg">Vérification du suivi de mouvement…</p>
@@ -557,10 +557,16 @@ const car = new THREE.Group(); car.position.set(CAR.x, 0, CAR.z); car.rotation.y
     b.position.y = .6; c.position.set(-.2, 1.25, 0); tmp.push(b, c); car.add(b, c); }
   gltfLoad('wreck.json', gltf => {
     for (const m of tmp) car.remove(m);
-    const vc = new THREE.MeshLambertMaterial({ vertexColors: true }), vc2 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    // atlas cuit dans Blender : couleur × occlusion, rugosité (vert) et métal (bleu) ; reflets du ciel sur la peinture
+    const tl = new THREE.TextureLoader(), tx = (f, srgb) => tl.load(f, t => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = maxAniso; t.needsUpdate = true; });
+    const rm = tx('wreck_rm.webp', false), env = tl.load('sky.jpg', t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; });
+    const vc = new THREE.MeshStandardMaterial({ map: tx('wreck_albedo.webp', true), roughnessMap: rm, metalnessMap: rm, envMap: env, envMapIntensity: 1.1, side: THREE.DoubleSide });
+    vc.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= .12;'); };   // intérieur de la caisse : sombre
+    vc.customProgramCacheKey = () => 'wreck-inside';
+    [vc.map, rm].forEach(t => { t.flipY = false; });
     const gl = new THREE.MeshLambertMaterial({ map: crack, side: THREE.DoubleSide });
     gltf.scene.traverse(o => { if (o.isMesh) {
-      const m = new THREE.Mesh(o.geometry, o.name.startsWith('WRECK_glass') ? gl : o.name === 'WRECK_hood' ? vc2 : vc);
+      const m = new THREE.Mesh(o.geometry, o.name.startsWith('WRECK_glass') ? gl : vc);
       o.matrixWorld.decompose(m.position, m.quaternion, m.scale); car.add(m);
     } });
     window.augereau.wreck = true;

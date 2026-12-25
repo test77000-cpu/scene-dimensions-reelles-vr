@@ -65,7 +65,22 @@ Le script crée aussi dix corps « acteurs » partageant un squelette (16 os) et
 - **Platanes** (`trees.json`) : trois arbres (tronc tacheté, branches, houppier en touffes) avec occlusion ambiante (`blender/trees.py`).
 - **Voitures** (`cars.json`) : berline, citadine, break et fourgon, carrosserie teintée voiture par voiture (`blender/cars.py`).
 - **Personnages** (`people.json`, `blender/people.py`) : visages (yeux, sourcils, bouche, nez), mâchoire, coiffures en volume, barbes, queues-de-cheval, casquettes à visière, bonnets à revers ; corps plus réalistes (épaules, biceps, cuisses, mollets, talons) ; semelles, ceintures, cols, fermetures, grain du tissu et genoux de jean usés.
-- **Voiture en cours de casse** (`wreck.json`, `blender/wreck.py`) : berline remaillée en voxels puis déformée (toit enfoncé, portières et capot cabossés), capot plié et soulevé sur le moteur, vitres latérales brisées sur l'habitacle (sièges, tableau de bord, volant), pare-brise et lunette fissurés, pare-chocs arraché, phare cassé, pneu crevé, rétroviseur arraché, éclats de peinture, occlusion ambiante.
+- **Voiture en cours de casse** (`wreck.json`, `wreck_albedo.webp`, `wreck_rm.webp`, `blender/wreck.py`) : une berline rouge métallisée.
+  - **Forme** : carrosserie construite par sections lissées, passages de roue creusés par booléen.
+  - **Dégâts** :
+    - toit enfoncé, portières et coffre cabossés, coin avant écrasé ;
+    - capot plié et soulevé sur un compartiment moteur noirci ;
+    - pare-chocs arraché qui pend, rétroviseur arraché ;
+    - vitres latérales brisées avec des débris de verre sur les bords, pare-brise et lunette étoilés ;
+    - phare cassé, pneu crevé.
+  - **Détails** : jantes à cinq branches, pneus sculptés, disques et étriers de frein, phares, feux, clignotants, calandre, plaques d'immatriculation, poignées, essuie-glaces, antenne, échappement, sièges, tableau de bord et volant.
+  - **Textures** : un atlas UV calculé texel par texel à partir de la position, de la normale et de la pièce, cuites par Cycles. Il contient :
+    - les joints de portières, la baguette et la trappe à carburant ;
+    - des rayures, dont une rayure à la clé, et des éclats jusqu'à l'apprêt ;
+    - la poussière et des traces de semelles sur le toit ;
+    - la suie autour du moteur en feu ;
+    - l'occlusion ambiante.
+  - **Rendu dans la page** : matériau physique, avec la rugosité et le métal tirés de la texture et les reflets du ciel sur la peinture.
 
 - **Façades et toits** (`tex/fa-*.jpg`, `tex/rf-*.jpg`, `blender/textures.py`) : une travée de façade modélisée en 3D (encadrement et clé en pierre, appui, bandeau d'étage, fenêtre à petits bois, rideaux, volets à lames), tuiles canal et ardoises en relief, photographiées en vue orthogonale avec Cycles ; le mur nu garde exactement la couleur d'origine, l'éclairage précalculé reste valable.
 - **Sols** (`tex/gr-*.jpg`) : gravillons de la place d'armes, enrobé avec granulats et fissures, cour, dalles des trottoirs ; variation à grande échelle dans la page pour casser la répétition ; bordures en granit ; marquages routiers et passages piétons, taches d'huile, piétinement sous la foule, traces de pneus, flaques qui reflètent le ciel.
