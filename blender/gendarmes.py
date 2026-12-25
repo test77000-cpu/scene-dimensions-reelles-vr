@@ -537,12 +537,23 @@ G_RACES = [('caucasian', {'caucasian': .9, 'african': .05, 'asian': .05}), ('cau
            ('african', {'caucasian': .1, 'african': .85, 'asian': .05}), ('caucasian', {'caucasian': .9, 'african': .05, 'asian': .05}),
            ('asian', {'caucasian': .1, 'african': .05, 'asian': .85})]
 GIDX = [0]
+CROWN = [None]
 def mpfb_body(P, arms):
     race, rmix = G_RACES[GIDX[0] % len(G_RACES)]; GIDX[0] += 1
     skin = '%s_%s_male' % (random.choice(['young', 'young', 'middleage']), race)
     if skin == 'young_caucasian_male' and random.random() < .5: skin = 'young_caucasian_male2'
-    h, rig, parts = ML.make_human({'gender': 1, 'muscle': .72, 'weight': .55, 'height': .52, 'age': .55, 'race': rmix}, skin, None,
-                                  ['male_casualsuit01', 'shoes03'], 'eyebrow%03d' % random.randint(1, 12), 'eyelashes0%d' % random.randint(1, 4))
+    brows, lashes = 'eyebrow%03d' % random.randint(1, 12), 'eyelashes0%d' % random.randint(1, 4)
+    hgt = .52
+    for attempt in range(3):   # même taille pour tous (les protections sont faites pour 1,75 m) : on corrige la hauteur selon l'origine
+        h, rig, parts = ML.make_human({'gender': 1, 'muscle': .72, 'weight': .55, 'height': hgt, 'age': .55, 'race': rmix}, skin, None,
+                                      ['male_casualsuit01', 'shoes03'], brows, lashes)
+        gi = {g.index for g in h.vertex_groups if g.name == 'head'}
+        crown = max(v.co.z for v in h.data.vertices if any(g.group in gi and g.weight > .5 for g in v.groups))
+        if CROWN[0] is None: CROWN[0] = crown
+        print('taille : réglage %.3f, sommet du crâne %.3f (visé %.3f)' % (hgt, crown, CROWN[0]))
+        if abs(crown - CROWN[0]) < .008 or attempt == 2: break
+        hgt += (CROWN[0] - crown) / 1.24
+        for o in [h, rig] + parts: bpy.data.objects.remove(o, do_unlink=True)
     for o in parts:
         if 'casualsuit' in o.name: ML.tint(o, (.26, .3, .5))      # tenue bleu nuit
         elif 'shoes' in o.name: ML.tint(o, (.35, .35, .36))       # rangers
@@ -580,6 +591,14 @@ def mpfb_body(P, arms):
     meshes = [h] + parts
     ML.bake_pose(rig, meshes)
     for o in meshes: ML.clean_parent(o)
+    # ajustement du casque à la tête : bord avant juste au-dessus des sourcils, largeur selon la tête
+    gi = {g.index for g in h.vertex_groups if g.name == 'head'}
+    hv = [v.co for v in h.data.vertices if any(g.group in gi and g.weight > .5 for g in v.groups)]
+    brow = max((v.co.z for o in parts if 'eyebrow' in o.name for v in o.data.vertices), default=1.68)
+    hw = max(abs(p.x) for p in hv) if hv else .087
+    zc = brow + .014 - .32 * .132                       # centre de la calotte (le bord avant est à 0,32 × rayon au-dessus)
+    J['helm'] = Matrix.Translation(HEAD + Vector((0, 0, zc - 1.673))) @ Matrix.Translation((0, 0, 1.668)) @ Matrix.Scale(min(1, (hw + .034) / .132), 4, Vector((1, 0, 0))) @ Matrix.Translation((0, 0, -1.668))
+    print('casque : sourcils %.3f, demi-largeur de tête %.3f, décalage %.3f, largeur ×%.2f' % (brow, hw, zc - 1.673, min(1, (hw + .034) / .132)))
     for o in meshes:
         for g in list(o.vertex_groups): o.vertex_groups.remove(g)
     bpy.data.objects.remove(rig, do_unlink=True)
@@ -615,7 +634,7 @@ def gendarme(idx, kind, off):
     body_meshes, J, hands = mpfb_body(P, arms)
     hp = Part('helm'); hl = Labels('helml')
     helmet(hp, hl, kind == 'G2')
-    for bmx in (hp.bm, hl.bm): bmesh.ops.translate(bmx, vec=HEAD, verts=bmx.verts)
+    for bmx in (hp.bm, hl.bm): bmesh.ops.transform(bmx, matrix=J['helm'], verts=bmx.verts)
     part.add_bm(hp.bm, None); hp.bm = None
     me = bpy.data.meshes.new('tmpl'); hl.bm.to_mesh(me); hl.bm.free(); labels.bm.from_mesh(me); bpy.data.meshes.remove(me)
     armor(part, labels, J, hands, P)
@@ -646,7 +665,7 @@ def gendarme(idx, kind, off):
     armor_ob.data.color_attributes['Base'].name = 'Col'
     armor_ob.data.materials.clear(); armor_ob.data.materials.append(ML.prop_mat())
     hi = ML.join([armor_ob] + body_meshes, name + '_hi')
-    vis = visor_mesh(name + '_visor', kind == 'G2'); vis.data.transform(Matrix.Translation(HEAD))
+    vis = visor_mesh(name + '_visor', kind == 'G2'); vis.data.transform(J['helm'])
     out = [hi, lab_ob, vis] + extra
     for ob in out: ob.data.transform(Matrix.Translation(Vector(off)))
     return out
