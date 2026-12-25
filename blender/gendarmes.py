@@ -332,8 +332,7 @@ def helmet(part, labels, visor_up):
     vt = 0 if not visor_up else 1
     if not visor_up:
         part.add_bm(bm_wrap((0, -.005, 1.735), (0, -.005, 1.71), .137, .141, (0, -1, 0), 196, .007, 20, 1), lin('#111620'))
-    else:
-        part.add_bm(bm_wrap((0, .005, 1.79), (0, .005, 1.77), .15, .15, (0, -1, 0), 160, .006, 20, 1), lin('#111620'))
+    # visière relevée : pas de bandeau (il formait une auréole au-dessus du casque)
     # inscription à l'arrière du casque
     quad_on_sphere(labels, c, S * 1.02, 180, 50, .02, .06, CELL['helm'])
 
@@ -614,7 +613,7 @@ def gendarme(idx, kind, off):
     hold = {}
     if kind in ('G0', 'G1'):
         L = lambda s: ((.15, -.36, 1.17), (1, 0, -.5), (-.3, -1, 0))
-        Rr = (lambda s: ((-.25, -.12, .94), (-.3, 1, 0), (0, -.4, -1))) if kind == 'G0' else (lambda s: ((-.34, -.04, 1.64), (-.6, .4, -1), (0, -.25, 1)))
+        Rr = (lambda s: ((-.25, -.12, .94), (-.3, 1, 0), (0, -.4, -1))) if kind == 'G0' else (lambda s: ((-.27, -.06, .9), (-.4, 1, -.1), (.1, -.25, -1)))   # bâton baissé
         arms = lambda s: L(s) if s > 0 else Rr(s)
     elif kind == 'G2':
         arms = lambda s: ((.1, -.13, 1.56), (1, 0, -1), (-.5, -.5, .4)) if s > 0 else ((-.2, -.2, 1.05), (-1, .5, -.3), (.6, -1, 0))
@@ -644,7 +643,7 @@ def gendarme(idx, kind, off):
         sh, pt = shield(name + '_shield', H); extra.append(sh); shield_frame(part, pt, H)
         r = hands[-1][0]
         if kind == 'G0': baton(part, r, (0, -.35, -1), .62)
-        else: baton(part, r, (.15, .5, 1), .62)
+        else: baton(part, r, (.08, -.2, -1), .62)
     elif kind == 'G2':
         r = hands[1][0]
         part.add_bm(bm_box(r + Vector((0, -.015, .04)), (.055, .03, .13), .01, 2), lin('#111111'))
